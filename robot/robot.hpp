@@ -36,7 +36,14 @@ public:
     bool init() noexcept;
     void processCanRx() noexcept;
     bool processMotorTx(uint32_t now_ms) noexcept;
-    void processControllers(uint32_t now_ms) noexcept;
+    /*
+     wheel_skip_mask: bit0..bit3 对应底盘轮 lf/rf/rb/lb。置位的轮子跳过速度
+     环，用于上位机通过 USB 直接给底盘轮下力矩命令（协议 0x03）的场合——
+     不跳过的话速度环每拍都会覆盖掉 USB 命令。掩码由 HostLink 按超时生成，
+     上位机停发后自动归零，速度环无缝接回。
+    */
+    void processControllers(uint32_t now_ms,
+                            uint8_t wheel_skip_mask = 0U) noexcept;
     void processDevices(uint32_t now_ms) noexcept;
 
     void armMotorOutputs() noexcept;

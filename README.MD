@@ -478,6 +478,60 @@ SPI2 使用 8 位、Mode 0、MSB first 和 TX/RX DMA。DMA 缓冲区必须满足
 
 链接脚本中的 `.dma_buffer` 位于 `0x30000000` 开始的 RAM_D2；MPU 将该区域配置为可访问、不可缓存区域。`SpiBus::submit()` 会用 `isDmaBuffer()` 拒绝空指针、零长度、越界或不在 DMA 区域内的缓冲区。
 
+## USB CDC 框架
+
+### 数据流
+
+```text
+上位机 -> STM32
+USB OUT
+  -> CDC_Receive_HS
+  -> AppUsb_OnReceiveFromIsr
+  -> UsbCdc RX SPSC 环 (1024 B)
+  -> HostLink::processRx (每轮最多 256 B)
+  -> StreamDecoder: COBS 解码 + CRC 校验
+  -> 长度/方向/字段/路由校验
+  -> CommandTopic / ChassisController / 电机发送
+
+STM32 -> 上位机
+StateTopic
+  -> HostLink::processTx (按周期调度)
+  -> StreamEncoder: message_id + payload + CRC16 -> COBS + 0x00
+  -> UsbCdc TX 双缓冲 (2 x 2048 B)
+  -> UsbCdc::processTx
+  -> CDC_Transmit_HS
+  -> USB IN
+```
+
+### 消息和周期
+
+| ID | 方向 | 内容 | 周期 |
+|---|---|---|---|
+| `0x01` | 上位机 -> STM32 | 底盘速度 `vx/vy/omega` | 上位机 50 Hz |
+| `0x02/0x03/0x04` | 上位机 -> STM32 | DJI/DM/RS 电机命令 | 按需，命令超时 100 ms |
+| `0x40` | STM32 -> 上位机 | 激光距离 | 50 Hz |
+| `0x41` | STM32 -> 上位机 | 电机状态 | 100 Hz |
+| `0x42` | STM32 -> 上位机 | BMI088 IMU | 200 Hz |
+| `0x43` | STM32 -> 上位机 | 链路错误计数 | 2 Hz |
+
+### 实现要点
+
+- USB ISR 只搬运数据到固定容量环，不做协议解析；解析和 Topic 发布在主循环完成。
+- CDC 枚举完成后仍需等待主机 DTR 置位，HostLink 才开始发送遥测，避免上电时主机未读取造成 `drop`。
+- USB 全速端点最大包长为 64 B；发送长度为 64 B 整数倍时补 ZLP，避免主机等待短包。
+- `UsbCdc` 使用两个 2048 B 发送缓冲吸收遥测突发；`drop` 是当前 USB 会话的丢帧计数。
+- USB CDC 是字节流，不能依赖 USB 包边界；一帧可能跨包，也可能一包多帧。
+- packed wire 结构只能通过 `protocol::encode()` / `protocol::parse()` 访问，禁止裸指针强转。
+- 上位机必须持续发送命令；超过 100 ms 没有新命令时，电机命令自动失效为零。
+
+### 扩展消息
+
+1. 在 `components/protocol/message_ids.hpp` 添加 ID 和方向。
+2. 在 `components/protocol/wire_messages.hpp` 添加 packed wire 结构和 `static_assert`。
+3. 在 `HostLink` 的 RX/TX 表中添加 handler 或 emitter。
+   修改 rx_entry_count/tx_entry_count 与 RX/TX表数量相对应;
+4. 在上位机复用同一套协议头文件，不要手写第二份布局。
+
 ## 环境要求
 
 - STM32CubeMX

@@ -201,11 +201,18 @@ void Robot::armMotorOutputs() noexcept {
     sendAllZeroCommands();
 }
 
-void Robot::processControllers(uint32_t now_ms) noexcept {
+void Robot::processControllers(uint32_t now_ms,
+                               uint8_t wheel_skip_mask) noexcept {
     chassis_controller_.process(now_ms);
 
-    for (auto& controller : wheel_vel_controllers_) {
-        controller.process(now_ms);
+    // wheel_skip_mask 里置位的轮子正被上位机直控力矩（0x03），这一拍跳过
+    // 速度环，否则控制器会无条件覆盖掉 USB 发下来的命令。
+    for (std::size_t i = 0U; i < wheel_vel_controllers_.size(); ++i) {
+        const uint8_t bit = static_cast<uint8_t>(1U << i);
+        if ((wheel_skip_mask & bit) != 0U) {
+            continue;
+        }
+        wheel_vel_controllers_[i].process(now_ms);
     }
 }
 

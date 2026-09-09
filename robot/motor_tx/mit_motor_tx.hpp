@@ -35,9 +35,13 @@ public:
             .mode = device::MotorCommandMode::Mit
         });
     }
-    
+
     bool enable()noexcept{
         return bus_.send(motor_.makeEnableFrame());
+    }
+
+    bool disable()noexcept{
+        return bus_.send(motor_.makeDisableFrame());
     }
 private:
     bool send(const device::MotorCommand& cmd) noexcept{

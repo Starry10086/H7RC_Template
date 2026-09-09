@@ -1,4 +1,5 @@
 #include "app/app.hpp"
+#include "usb_bridge.h"
 #include "stm32h7xx_hal_uart.h"
 
 #include <cstdint>
@@ -91,3 +92,26 @@ extern "C"{
     }
 }
 
+// USB CDC
+extern "C"{
+    void AppUsb_OnConfigFromIsr(void){
+        app::instance().onUsbCdcConfigFromIsr();
+    }
+
+    void AppUsb_OnDeconfigFromIsr(void){
+        app::instance().onUsbCdcDeconfigFromIsr();
+    }
+
+    void AppUsb_OnControlLineStateFromIsr(uint16_t state){
+        app::instance().onUsbCdcControlLineStateFromIsr(state);
+    }
+
+    size_t AppUsb_OnReceiveFromIsr(uint8_t *data, size_t size){
+        return app::instance().onUsbCdcReceiveFromIsr(data, size);
+    }
+
+    void AppUsb_OnTransmitCompleteFromIsr(void){
+        app::instance().onUsbCdcTransmitCompleteFromIsr();
+    }
+
+}

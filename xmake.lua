@@ -28,6 +28,9 @@ target("application", function()
     add_files("third_party/segger_rtt/RTT/SEGGER_RTT.c")
     add_includedirs("platform/segger")
     add_includedirs("third_party/segger_rtt/RTT")
+    -- COBS
+    add_files("third_party/nanocobs/cobs.c")
+    add_includedirs("third_party/nanocobs")
 
     -- 添加工程源文件
     add_files(

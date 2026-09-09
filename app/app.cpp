@@ -44,9 +44,10 @@ App::App() noexcept
             can3_, 
             spi2_, 
             uart10_,
-            app::dma_storage::bmi088, 
+            app::dma_storage::bmi088,
             bmi088_config,
-            mtl1_config) {}
+            mtl1_config)
+    , host_link_(usb_cdc_, robot_.topics()) {}
 
 bool App::init() noexcept {
     if (initialized_) {
@@ -89,25 +90,22 @@ void App::process() noexcept {
     uart10_.process(now_ms);
     robot_.processDevices(now_ms);
 
-    static uint32_t last_test_cmd_ms = 0U;
-    if(static_cast<uint32_t>(now_ms - last_test_cmd_ms) >= 20U){
-        last_test_cmd_ms = now_ms;
+    // 先收上位机命令，这样本拍发下来的底盘速度(0x02)当拍就能被
+    // ChassisController 消费掉，不用等到下一拍。
+    host_link_.processRx(now_ms);
 
-        robot_.topics().chassis.vel_cmd.publish(
-            robot::ChassisVelCmd{
-                .vx_m_s = 0.2f,
-                .vy_m_s = 0.0f,
-                .omega_rad_s = 0.0f},
-            now_ms);
-    }
-
-    robot_.processControllers(now_ms);
+    // 被上位机直控力矩(0x03)的底盘轮要跳过速度环，否则命令会被覆盖。
+    robot_.processControllers(now_ms, host_link_.wheelDirectMask(now_ms));
 
     if (!robot_.processMotorTx(now_ms)) {
         LOG_WARN_THROTTLE(
             1000U,
             "One or more motor frames failed to queue");
     }
+
+    // 组遥测帧入队，再把发送缓冲真正推给 USB。
+    host_link_.processTx(now_ms);
+    usb_cdc_.processTx();
 
     auto& topics = robot_.topics();
 
@@ -282,6 +280,26 @@ void App::onUartTxAbortCompleteInterrupt(UART_HandleTypeDef& handle) noexcept {
     // }
 }
 
+void App::onUsbCdcConfigFromIsr() noexcept {
+    usb_cdc_.onConfigFromIsr();
+}
+
+void App::onUsbCdcDeconfigFromIsr() noexcept {
+    usb_cdc_.onDeconfigFromIsr();
+}
+
+void App::onUsbCdcControlLineStateFromIsr(uint16_t state) noexcept {
+    usb_cdc_.onControlLineStateFromIsr(state);
+}
+
+std::size_t App::onUsbCdcReceiveFromIsr(uint8_t* data, std::size_t size) noexcept {
+    return usb_cdc_.onReceiveFromIsr(data, size);
+}
+
+void App::onUsbCdcTransmitCompleteFromIsr() noexcept {
+    usb_cdc_.onTransmitCompleteFromIsr();
+}
+
 App& instance() noexcept {
     return application;
 }
@@ -297,4 +315,3 @@ extern "C" {
         app::instance().process();
     }
 }
-

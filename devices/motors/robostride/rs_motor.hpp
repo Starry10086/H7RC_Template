@@ -263,6 +263,14 @@ public:
             static_cast<uint16_t>(host_id_));
     }
 
+    /*
+     与 DmMotor::makeDisableFrame() 同名的薄封装，让 MitMotorTx 这类模板能对
+     两种电机用同一个名字。RS01 的“失能”就是 motor_stop。
+    */
+    can::Frame makeDisableFrame() const noexcept {
+        return makeStopFrame();
+    }
+
     can::Frame makeStopFrame(
         bool clear_fault = false) const noexcept {
         can::Frame frame = makeCommandFrame(

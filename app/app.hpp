@@ -4,6 +4,8 @@
 #include "platform/stm32/spi_bus.hpp"
 #include "platform/stm32/i2c_bus.hpp"
 #include "platform/stm32/uart_port.hpp"
+#include "platform/stm32/usb_cdc.hpp"
+#include "robot/link/host_link.hpp"
 #include "robot/robot.hpp"
 #include "spi.h"
 #include "i2c.h"
@@ -13,6 +15,7 @@
 #include "dma_storage.hpp"
 
 #include <cstdint>
+#include <cstddef>
 
 namespace app {
 
@@ -44,6 +47,11 @@ public:
     void onUartTxCompleteInterrupt(UART_HandleTypeDef& handle) noexcept;
     void onUartErrorInterrupt(UART_HandleTypeDef& handle, uint32_t hal_error) noexcept;
     void onUartTxAbortCompleteInterrupt(UART_HandleTypeDef& handle) noexcept;
+    void onUsbCdcConfigFromIsr() noexcept;
+    void onUsbCdcDeconfigFromIsr() noexcept;
+    void onUsbCdcControlLineStateFromIsr(uint16_t state) noexcept;
+    std::size_t onUsbCdcReceiveFromIsr(uint8_t* data, std::size_t size) noexcept;
+    void onUsbCdcTransmitCompleteFromIsr() noexcept;
 
 private:
     platform::CanBus can1_{hfdcan1};
@@ -53,8 +61,12 @@ private:
     platform::SpiBus spi2_{hspi2};
     platform::I2cBus i2c2_{hi2c2};
     platform::UartPort uart10_{huart10, app::dma_storage::uart10, rx_only_uart};
+    platform::UsbCdc usb_cdc_{};
 
     robot::Robot robot_;
+
+    // 必须声明在 robot_ 之后：构造时要拿 robot_.topics()。
+    robot::link::HostLink host_link_;
 
     bool initialized_{false};
 };
