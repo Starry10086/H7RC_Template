@@ -6,16 +6,17 @@
 #include "platform/stm32/uart_port.hpp"
 #include "platform/stm32/usb_cdc.hpp"
 #include "robot/link/host_link.hpp"
+#include "robot/control/control_input_hub.hpp"
+#include "robot/telemetry/telemetry_hub.hpp"
 #include "robot/robot.hpp"
 #include "spi.h"
 #include "i2c.h"
 #include "usart.h"
-#include "stm32h7xx_hal_spi.h"
-#include "stm32h7xx_hal_i2c.h"
 #include "dma_storage.hpp"
 
 #include <cstdint>
 #include <cstddef>
+#include <atomic>
 
 namespace app {
 
@@ -34,8 +35,15 @@ public:
     App& operator=(const App&) = delete;
 
     bool init() noexcept;
-    void process() noexcept;
+    void controlTick(std::uint32_t now_ms) noexcept;
+    void sensorStep(std::uint32_t now_ms, std::uint32_t events) noexcept;
+    void linkStep(std::uint32_t now_ms, std::uint32_t events) noexcept;
+    void diagnosticsStep() noexcept;
 
+    robot::control::ControlInputHub& controlInputs() noexcept { return control_inputs_; }
+    robot::telemetry::TelemetryHub& telemetry() noexcept { return telemetry_; }
+
+    // ================================ 中断桥接 ================================
     void onFdcanRxFifo0Interrupt(FDCAN_HandleTypeDef& handle) noexcept;
     void onSpiTxRxCompleteInterrupt(SPI_HandleTypeDef& handle) noexcept;
     void onSpiErrorInterrupt(SPI_HandleTypeDef& handle) noexcept;
@@ -57,18 +65,19 @@ private:
     platform::CanBus can1_{hfdcan1};
     platform::CanBus can2_{hfdcan2};
     platform::CanBus can3_{hfdcan3};
-
     platform::SpiBus spi2_{hspi2};
     platform::I2cBus i2c2_{hi2c2};
     platform::UartPort uart10_{huart10, app::dma_storage::uart10, rx_only_uart};
     platform::UsbCdc usb_cdc_{};
 
-    robot::Robot robot_;
+    robot::control::ControlInputHub control_inputs_{};
+    robot::telemetry::TelemetryHub telemetry_{};
 
-    // 必须声明在 robot_ 之后：构造时要拿 robot_.topics()。
+    robot::Robot robot_;
     robot::link::HostLink host_link_;
 
     bool initialized_{false};
+    std::atomic<std::uint32_t> motor_tx_failed_ticks_{0U};
 };
 
  App& instance() noexcept;

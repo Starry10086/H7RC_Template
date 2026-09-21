@@ -1,88 +1,168 @@
 #include "robot/chassis/chassis_controller.hpp"
-#include "robot/chassis/chassis_types.hpp"
 
 #include <algorithm>
+#include <cmath>
 
-namespace robot{
+namespace robot::chassis {
 
-ChassisController::ChassisController(const ChassisConfig& config,
-                                   messaging::CommandTopic<ChassisVelCmd>& chassis_cmd,
-                                   messaging::CommandTopic<WheelVelTarget>& lf_target,
-                                   messaging::CommandTopic<WheelVelTarget>& rf_target,
-                                   messaging::CommandTopic<WheelVelTarget>& rb_target,
-                                   messaging::CommandTopic<WheelVelTarget>& lb_target) noexcept
-    : config_(config)
-    , chassis_cmd_(chassis_cmd)
-    , lf_target_(lf_target)
-    , rf_target_(rf_target)
-    , rb_target_(rb_target)
-    , lb_target_(lb_target) {}
-
-void ChassisController::setTargetVel(const ChassisVelCmd& cmd, uint32_t now_ms) noexcept{
-    chassis_cmd_.publish(cmd, now_ms);
-}
-
-void ChassisController::stop(uint32_t now_ms) noexcept{
-    ChassisVelCmd cmd{};
-    chassis_cmd_.publish(cmd, now_ms);
-}
-
-std::array<float, 4> ChassisController::calculateWheelVel(const ChassisVelCmd& cmd) const noexcept{
-    std::array<float, 4> wheel_vel{};
-
-    if(config_.wheel_radius_m <= 0.0f){
-        return wheel_vel;
-    }
-
-    switch(config_.type){
-        case ChassisType::Mecanum:{
-            const float rotation_radius = config_.half_wheel_base_m + config_.half_wheel_track_m;
-            const float vx = cmd.vx_m_s;
-            const float vy = cmd.vy_m_s;
-            const float omega = cmd.omega_rad_s;
-
-            wheel_vel[0] = (vx - vy - rotation_radius * omega) / config_.wheel_radius_m; // left front
-            wheel_vel[1] = (vx + vy + rotation_radius * omega) / config_.wheel_radius_m; // right front
-            wheel_vel[2] = (vx - vy + rotation_radius * omega) / config_.wheel_radius_m; // right back
-            wheel_vel[3] = (vx + vy - rotation_radius * omega) / config_.wheel_radius_m; // left back
+ChassisController::ChassisController(const ChassisConfig& config, const WheelPidConfig& gain) noexcept
+    : config_(config),
+      pid_{
+          Pid{gain.kp, gain.ki, gain.kd},
+          Pid{gain.kp, gain.ki, gain.kd},
+          Pid{gain.kp, gain.ki, gain.kd},
+          Pid{gain.kp, gain.ki, gain.kd}
+      } 
+    {
+        for (auto& pid : pid_) {
+            pid.output_min = -gain.max_torque_nm;
+            pid.output_max = gain.max_torque_nm;
+            pid.integral_min = -gain.integral_limit;
+            pid.integral_max = gain.integral_limit;
         }
-        break;
-        case ChassisType::Omni4:
-            
-        break;
-    }
-    return wheel_vel;
 }
 
-void ChassisController::limitWheelVel(std::array<float, 4>& wheel_vel) const noexcept{
-    for(auto& vel : wheel_vel){
-        vel = std::clamp(vel, -config_.max_wheel_vel_rad_s, config_.max_wheel_vel_rad_s);
+bool ChassisController::calculateTargets(const ChassisVelCmd& command,
+                                         std::array<float, 4U>& targets) const noexcept 
+{
+    if (config_.type != ChassisType::Mecanum ||
+        !std::isfinite(config_.wheel_radius_m) ||
+        config_.wheel_radius_m <= 0.0f ||
+        !std::isfinite(config_.max_wheel_vel_rad_s) ||
+        config_.max_wheel_vel_rad_s <= 0.0f ||
+        !std::isfinite(config_.half_wheel_base_m) ||
+        config_.half_wheel_base_m < 0.0f ||
+        !std::isfinite(config_.half_wheel_track_m) ||
+        config_.half_wheel_track_m < 0.0f ||
+        !std::isfinite(command.vx_m_s) ||
+        !std::isfinite(command.vy_m_s) ||
+        !std::isfinite(command.omega_rad_s)) {
+
+        return false;
     }
+
+    const float radius = config_.wheel_radius_m;
+
+    const float rotation =
+        (config_.half_wheel_base_m +
+         config_.half_wheel_track_m) *
+        command.omega_rad_s;
+
+    const float vx = command.vx_m_s;
+    const float vy = command.vy_m_s;
+
+    targets = {
+        (vx - vy - rotation) / radius,
+        (vx + vy + rotation) / radius,
+        (vx - vy + rotation) / radius,
+        (vx + vy - rotation) / radius
+    };
+
+    float peak = 0.0f;
+
+    for (const float speed : targets) {
+        if (!std::isfinite(speed)) {
+            return false;
+        }
+
+        peak = std::max(peak, std::abs(speed));
+    }
+
+    if (peak > config_.max_wheel_vel_rad_s) {
+        const float scale =
+            config_.max_wheel_vel_rad_s / peak;
+
+        for (float& speed : targets) {
+            speed *= scale;
+        }
+    }
+
+    return true;
 }
 
-void ChassisController::publishWheelVel(const std::array<float, 4>& wheel_vel, uint32_t now_ms) noexcept{
-    lf_target_.publish(WheelVelTarget{.vel_rad_s = wheel_vel[0]}, now_ms);
-    rf_target_.publish(WheelVelTarget{.vel_rad_s = wheel_vel[1]}, now_ms);
-    rb_target_.publish(WheelVelTarget{.vel_rad_s = wheel_vel[2]}, now_ms);
-    lb_target_.publish(WheelVelTarget{.vel_rad_s = wheel_vel[3]}, now_ms);
-}
+void ChassisController::process(
+    std::uint32_t now_ms,
+    const control::ControlInputSnapshot& input,
+    Wheels& wheels) noexcept {
 
-void ChassisController::process(uint32_t now_ms) noexcept{
-    if(now_ms - last_update_ms_ < update_period_ms_){
-        return;
-    }
+    const bool missed_period =
+        has_updated_ &&
+        static_cast<std::uint32_t>(
+            now_ms - last_update_ms_) > 2U;
+
+    has_updated_ = true;
     last_update_ms_ = now_ms;
 
-    messaging::CommandSample<ChassisVelCmd> cmd_sample{};
-    ChassisVelCmd cmd{};
+    std::array<float, 4U> targets{};
 
-    if(chassis_cmd_.readFresh(now_ms, cmd_sample)){
-        cmd = cmd_sample.value;
+    const bool chassis_ok =
+        input.chassis_valid &&
+        messaging::sampleFresh(
+            now_ms,
+            input.chassis.timestamp_ms,
+            100U) &&
+        calculateTargets(input.chassis.value, targets);
+
+    for (std::size_t i = 0U; i < wheels.size(); ++i) {
+        auto& wheel = wheels[i];
+        wheel.clearCommand();
+
+        if (missed_period) {
+            pid_[i].reset();
+        }
+
+        messaging::Sample<device::MotorState> feedback{};
+
+        if (!wheel.readFeedback(feedback, now_ms)) {
+            pid_[i].reset();
+            continue;
+        }
+
+        const auto& direct = input.motors[i];
+
+        const bool direct_ok =
+            input.motors_valid[i] &&
+            messaging::sampleFresh(
+                now_ms,
+                direct.timestamp_ms,
+                100U) &&
+            direct.value.mode ==
+                device::MotorCommandMode::Torque &&
+            Dji::commandValid(direct.value);
+
+        if (direct_ok) {
+            pid_[i].reset();
+
+            wheel.setCommand(
+                direct.value,
+                direct.timestamp_ms);
+
+            continue;
+        }
+
+        if (!chassis_ok) {
+            pid_[i].reset();
+            continue;
+        }
+
+        const double error =
+            static_cast<double>(targets[i]) -
+            feedback.value.vel_rad_s;
+
+        const double torque = pid_[i].update(error);
+
+        if (!std::isfinite(torque)) {
+            pid_[i].reset();
+            continue;
+        }
+
+        wheel.setCommand(
+            device::MotorCommand{
+                .mode = device::MotorCommandMode::Torque,
+                .torque_nm = static_cast<float>(torque)
+            },
+            now_ms);
     }
-
-    auto wheel_vel = calculateWheelVel(cmd);
-    limitWheelVel(wheel_vel);
-    publishWheelVel(wheel_vel, now_ms);
 }
 
-}
+} // namespace robot

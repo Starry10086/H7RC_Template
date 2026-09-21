@@ -56,13 +56,11 @@ namespace{
 }
 Bmi088::Bmi088(platform::SpiBus& spi_bus,
                const Bmi088Config& config,
-               Bmi088DmaStorage& dma_storage,
-               messaging::StateTopic<ImuState>& state_topic) noexcept
+               Bmi088DmaStorage& dma_storage) noexcept
     : config_(config)
     , accel_device_(spi_bus, config.accel_chip_select)
     , gyro_device_(spi_bus, config.gyro_chip_select)
-    , dma_storage_(dma_storage)
-    , state_topic_(state_topic){}
+    , dma_storage_(dma_storage){}
 
     bool Bmi088::init() noexcept{
         if(inited_)
@@ -368,6 +366,15 @@ Bmi088::Bmi088(platform::SpiBus& spi_bus,
         }
     }
 
+    bool Bmi088::readState(messaging::Sample<ImuState>& sample) const noexcept{
+        if(!sample_valid_){
+            return false;
+        }
+
+        sample = sample_;
+        return true;
+    }
+
     bool Bmi088::consumeCompletedTransfer() noexcept{
         last_transfer_error_ = transfer_.error;
 
@@ -414,7 +421,11 @@ Bmi088::Bmi088(platform::SpiBus& spi_bus,
 
     void Bmi088::publishState(uint32_t now_ms) noexcept{
         imu_state_.fault_code = 0U;
-        state_topic_.publish(imu_state_, now_ms);
+
+        sample_.value = imu_state_;
+        sample_.timestamp_ms = now_ms;
+        ++sample_.sequence;
+        sample_valid_ = true;
     }
 
     void Bmi088::fail(Bmi088Fault fault) noexcept{

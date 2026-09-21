@@ -1,38 +1,43 @@
 #pragma once
 
-#include "components/messaging/command_topic.hpp"
+#include "components/pid/pid.hpp"
+#include "devices/motors/dji/dji_motor.hpp"
 #include "robot/chassis/chassis_types.hpp"
+#include "robot/control/control_input_hub.hpp"
+#include "robot/motor/motor.hpp"
+#include "robot/motor/motor_slot.hpp"
 
 #include <array>
 #include <cstdint>
 
-namespace robot {
+namespace robot::chassis{
+    using Dji = motor::Motor<device::DjiMotor>;
+    // 固定顺序：0=左前，1=右前，2=右后，3=左后。
+    // ControlInputSnapshot 的前四个电机槽位使用相同顺序。
+    using Wheels = std::array<Dji, 4U>;
 
-class ChassisController final{
-public:
-    ChassisController(const ChassisConfig& config,
-                      messaging::CommandTopic<ChassisVelCmd>& chassis_cmd,
-                      messaging::CommandTopic<WheelVelTarget>& lf_target,
-                      messaging::CommandTopic<WheelVelTarget>& rf_target,
-                      messaging::CommandTopic<WheelVelTarget>& rb_target,
-                      messaging::CommandTopic<WheelVelTarget>& lb_target) noexcept;
+    struct WheelPidConfig{
+        double kp{0.5};
+        double ki{0.0};
+        double kd{0.0};
 
-    void setTargetVel(const ChassisVelCmd& cmd, uint32_t now_ms) noexcept;
-    void stop(uint32_t now_ms) noexcept;
-    void process(uint32_t now_ms) noexcept;
-private:
-   std::array<float, 4> calculateWheelVel(const ChassisVelCmd& cmd) const noexcept;
-   void limitWheelVel(std::array<float, 4>& wheel_vel) const noexcept;
-   void publishWheelVel(const std::array<float, 4>& wheel_vel, uint32_t now_ms) noexcept;
+        double max_torque_nm{3.0};
+        double integral_limit{0.0};
+    };
 
-    ChassisConfig config_;
-    messaging::CommandTopic<ChassisVelCmd>& chassis_cmd_;
-    messaging::CommandTopic<WheelVelTarget>& lf_target_;
-    messaging::CommandTopic<WheelVelTarget>& rf_target_;
-    messaging::CommandTopic<WheelVelTarget>& rb_target_;
-    messaging::CommandTopic<WheelVelTarget>& lb_target_;
+    class ChassisController final{
+        using Pid = pid::PidCalculator;
+    public:
+        ChassisController(const ChassisConfig& config, const WheelPidConfig& gain) noexcept;
+        void process(std::uint32_t now_ms,
+                     const control::ControlInputSnapshot& input,
+                     Wheels& wheels) noexcept;
+    private:
+        bool calculateTargets(const ChassisVelCmd& cmd, std::array<float, 4U>& targets) const noexcept;
+        ChassisConfig config_{};
+        std::array<Pid, 4U> pid_{};
 
-    uint32_t last_update_ms_{0U};
-    static constexpr uint32_t update_period_ms_ = 1U;
-};
+        std::uint32_t last_update_ms_{0U};
+        bool has_updated_{false};
+    };
 }

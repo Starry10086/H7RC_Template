@@ -1,6 +1,6 @@
 #pragma once
 
-#include "components/messaging/state_topic.hpp"
+#include "components/messaging/sample.hpp"
 #include "devices/motors/motor_state.hpp"
 #include "platform/can/can_types.hpp"
 #include "platform/stm32/timebase.hpp"
@@ -10,6 +10,7 @@
 #include <bit>
 #include <cstdint>
 #include <numbers>
+#include <stop_token>
 
 namespace device {
 
@@ -43,10 +44,8 @@ public:
         bool multi_turn_angle_enabled;
     };
 
-    DjiMotor(const Config& config,
-             messaging::StateTopic<MotorState>& state_topic) noexcept
-        : state_topic_(state_topic)
-        , angle_(0.0)
+    DjiMotor(const Config& config) noexcept
+        : angle_(0.0)
         , velocity_(0.0)
         , torque_(0.0)
         , temperature_(0.0){
@@ -157,16 +156,14 @@ public:
 
         torque_ = raw_current_to_torque_coefficient_ *
                 static_cast<double>(raw_current);
-
-        state_topic_.publish(
-            MotorState{
-                .pos_rad = static_cast<float>(angle_),
-                .vel_rad_s = static_cast<float>(velocity_),
-                .torque_nm = static_cast<float>(torque_),
-                .temperature_c = static_cast<float>(temperature_),
-                .fault_code = 0U,
-            },
-        platform::nowMs());
+        publishFeedback(MotorState{
+            .pos_rad = static_cast<float>(angle_),
+            .vel_rad_s = static_cast<float>(velocity_),
+            .torque_nm = static_cast<float>(torque_),
+            .temperature_c = static_cast<float>(temperature_),
+            .fault_code = 0U
+        },
+        frame.received_at_ms);
     }
 
     int16_t encodeTorqueCommand(double control_torque) const noexcept {
@@ -186,6 +183,15 @@ public:
         return encoder_zero_point_;
     }
 
+    bool readState(messaging::Sample<MotorState>& sample) const noexcept {
+        if (!feedback_valid_) {
+            return false;
+        }
+
+        sample = feedback_sample_;
+        return true;
+    }
+
     double angle() const { return angle_; }
     double velocity() const { return velocity_; }
     double torque() const { return torque_; }
@@ -201,7 +207,13 @@ private:
         return std::bit_cast<int16_t>(readBigEndianU16(high, low));
     }
 
-    messaging::StateTopic<MotorState>& state_topic_;
+    void publishFeedback(const MotorState& value, std::uint32_t timestamp_ms) noexcept{
+        feedback_sample_.value = value;
+        feedback_sample_.timestamp_ms = timestamp_ms;
+        feedback_valid_ = true;
+        ++feedback_sample_.sequence;
+    }
+
     static constexpr int raw_angle_max_ = 8192;
     int encoder_zero_point_, last_raw_angle_;
 
@@ -217,6 +229,8 @@ private:
     double torque_;
     double max_torque_;
     double temperature_;
+    messaging::Sample<MotorState> feedback_sample_{};
+    bool feedback_valid_{false};
 };
 
 } // namespace device

@@ -1,5 +1,6 @@
 #include "platform/stm32/can_bus.hpp"
 #include "platform/can/can_types.hpp"
+#include "stm32h7xx_hal.h"
 #include "stm32h7xx_hal_fdcan.h"
 
 #include <array>
@@ -195,6 +196,7 @@ namespace platform{
             can::Frame frame{};
             frame.id = header.Identifier;
             frame.data = payload;
+            frame.received_at_ms = HAL_GetTick();
             
             const bool valid = header.FDFormat == FDCAN_CLASSIC_CAN &&
                                  decodeClassicCanLength(header.DataLength,frame.length) &&

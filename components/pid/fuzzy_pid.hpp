@@ -5,7 +5,7 @@
 #include <limits>
 #include <algorithm>
 
-namespace rmcs_core::controller::pid{
+namespace pid{
 
 class FuzzyPID{
 public:

@@ -1,51 +1,64 @@
 #pragma once
 
-#include "components/messaging/command_topic.hpp"
-#include "components/messaging/state_topic.hpp"
-#include "devices/motors/motor_command.hpp"
-#include "devices/motors/motor_state.hpp"
 #include "platform/stm32/can_bus.hpp"
-#include "robot/motor_tx/motor_command_guard.hpp"
+#include "robot/motor/motor.hpp"
 
 #include <cstdint>
 
 namespace robot::motor_tx{
 
-template<typename Motor>
+template<typename Driver>
 class MitMotorTx final{
 public:
     MitMotorTx(platform::CanBus& bus,
-               Motor& motor,
-               messaging::CommandTopic<device::MotorCommand>& command_topic,
-               messaging::StateTopic<device::MotorState>& state_topic,
-               uint32_t feedback_timeout_ms) noexcept
+               motor::Motor<Driver>& motor) noexcept
     : bus_(bus)
-    , motor_(motor)
-    , command_topic_(command_topic)
-    , state_topic_(state_topic)
-    , feedback_timeout_ms_(feedback_timeout_ms) {}
+    , motor_(motor) {}
 
+    void requestEnable() noexcept{
+        state_ = State::EnablePending;
+    }
+    void requestDisable() noexcept{
+        state_ = State::DisablePending;
+    }
     bool process(uint32_t now_ms) noexcept{
-        const auto command = readMotorCmd(command_topic_, state_topic_, device::MotorCommandMode::Mit, feedback_timeout_ms_, now_ms);
-        return send(command);
+        switch(state_){
+            case State::Disable:
+                return true;
+            break;
+            case State::EnablePending:
+                if(!bus_.send(motor_.driver().makeEnableFrame())){
+                    return false;
+                }
+                state_ = State::Active;
+                return true;
+            break;
+            case State::DisablePending:
+                if(!bus_.send(motor_.driver().makeDisableFrame())){
+                    return false;
+                }
+                state_ = State::Disable;
+                return true;
+            break;
+            case State::Active:
+                return send(motor_.output(device::MotorCommandMode::Mit, now_ms));
+            break;
+        }
+        return false;
     }
 
     bool sendZero()noexcept{
-        return send(device::MotorCommand{
-            .mode = device::MotorCommandMode::Mit
-        });
-    }
-
-    bool enable()noexcept{
-        return bus_.send(motor_.makeEnableFrame());
-    }
-
-    bool disable()noexcept{
-        return bus_.send(motor_.makeDisableFrame());
+        return send(device::MotorCommand{.mode = device::MotorCommandMode::Mit});
     }
 private:
+    enum class State : std::uint8_t{
+        Disable,
+        EnablePending,
+        Active,
+        DisablePending
+    };
     bool send(const device::MotorCommand& cmd) noexcept{
-        return bus_.send(motor_.makeMitControlFrame(
+        return bus_.send(motor_.driver().makeMitControlFrame(
             cmd.pos_rad,
             cmd.vel_rad_s,
             cmd.kp,
@@ -55,12 +68,8 @@ private:
     }
 
     platform::CanBus& bus_;
-    Motor& motor_;
-
-    messaging::CommandTopic<device::MotorCommand>& command_topic_;
-    messaging::StateTopic<device::MotorState>& state_topic_;
-
-    uint32_t feedback_timeout_ms_ = 100U;
+    motor::Motor<Driver>& motor_;
+    State state_{State::Disable};
 };
 
 }

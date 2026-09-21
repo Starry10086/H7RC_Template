@@ -1,7 +1,9 @@
 #pragma once
 
 #include "components/protocol/message_ids.hpp"
+#include "components/protocol/motor_ids.hpp"
 
+#include <assert.h>
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
@@ -48,13 +50,6 @@ static_assert(__BYTE_ORDER__ == __ORDER_LITTLE_ENDIAN__,
               "线上协议约定小端；大端平台需要显式字节交换");
 #endif
 
-// 0x01 laser_distance : dev -> host
-struct [[gnu::packed]] LaserDistanceWire{
-    std::uint32_t distance_mm;
-};
-static_assert(sizeof(LaserDistanceWire) == 4U);
-
-// 0x02 chassis_vel_cmd : host -> dev
 struct [[gnu::packed]] ChassisVelCmdWire{
     float vx_m_s;       // 前进为正
     float vy_m_s;       // 向左为正
@@ -62,34 +57,39 @@ struct [[gnu::packed]] ChassisVelCmdWire{
 };
 static_assert(sizeof(ChassisVelCmdWire) == 12U);
 
-// 0x03 / 0x04 / 0x05 motor cmd : host -> dev
 // 三个电机族共用同一套布局，只有消息 ID 不同。一帧一个电机。
 struct [[gnu::packed]] MotorCmdWire{
-    std::uint8_t  can_bus;     // 电机挂在哪条 CAN：1 / 2 / 3
-    std::uint16_t bus_id;      // 真实总线 ID（DJI 0x201.., DM 0x01, RS 0x03）
-    std::uint8_t  motor_type;  // 类型断言，any_motor_type(0xFF) = 不校验
-    std::uint8_t  mode;        // WireMotorMode
+    std::uint8_t motor_slot;
+    std::uint8_t motor_type;
+    std::uint8_t mode;
+
     float pos_rad;
     float vel_rad_s;
     float torque_nm;           // MIT 模式下是前馈力矩
     float kp;
     float kd;
 };
-static_assert(sizeof(MotorCmdWire) == 25U);
+static_assert(sizeof(MotorCmdWire) == 23U);
+static_assert(offsetof(MotorCmdWire, pos_rad) == 3U);
+static_assert(offsetof(MotorCmdWire, torque_nm) == 11U);
 
-// 0x40 motor_state : dev -> host
+struct [[gnu::packed]] LaserDistanceWire{
+    std::uint32_t distance_mm;
+};
+static_assert(sizeof(LaserDistanceWire) == 4U);
+
 struct [[gnu::packed]] MotorStateWire{
-    std::uint8_t  can_bus;
-    std::uint16_t bus_id;
+    std::uint8_t motor_slot;
+
     float pos_rad;
     float vel_rad_s;
     float torque_nm;
     float temperature_c;
     std::uint32_t fault_code;  // 0 表示无故障
 };
-static_assert(sizeof(MotorStateWire) == 23U);
+static_assert(sizeof(MotorStateWire) == 21U);
+static_assert(offsetof(MotorStateWire, pos_rad) == 1U);
 
-// 0x41 imu_state : dev -> host
 struct [[gnu::packed]] ImuStateWire{
     float accel_x_m_s2;
     float accel_y_m_s2;
@@ -101,8 +101,6 @@ struct [[gnu::packed]] ImuStateWire{
 };
 static_assert(sizeof(ImuStateWire) == 28U);
 
-// 0x42 link_stats : dev -> host（链路诊断，正常情况应长期全 0）
-// 计数器饱和在 0xFFFF，不回卷，方便上位机判断“有没有发生过”。
 struct [[gnu::packed]] LinkStatsWire{
     std::uint16_t crc_error;
     std::uint16_t cobs_error;
@@ -115,16 +113,7 @@ struct [[gnu::packed]] LinkStatsWire{
 };
 static_assert(sizeof(LinkStatsWire) == 16U);
 
-// ===========================================================================
 // 数值合理性校验
-//
-// 解析出来的 float 有可能是 NaN / Inf（线路误码碰巧过了 CRC，或上位机自己
-// 算出了 NaN）。这种值一旦进到 PID 或电机命令里会污染整条控制链——NaN 参与
-// 任何比较都为假，限幅逻辑会被绕过。所以命令类消息在下发前必须先过这一关。
-//
-// 两端都可以用：上位机在发送前自检，固件在收到后拒收（计入 bad_field）。
-// ===========================================================================
-
 inline bool isFiniteValue(float value) noexcept{
     return std::isfinite(value);
 }
@@ -135,13 +124,16 @@ inline bool isSane(const ChassisVelCmdWire& value) noexcept{
            isFiniteValue(value.omega_rad_s);
 }
 
-inline bool isSane(const MotorCmdWire& value) noexcept{
-    return isValidMotorMode(value.mode) &&
-           isFiniteValue(value.pos_rad) &&
-           isFiniteValue(value.vel_rad_s) &&
-           isFiniteValue(value.torque_nm) &&
-           isFiniteValue(value.kp) &&
-           isFiniteValue(value.kd);
+inline bool isSane(const MotorCmdWire& value) noexcept {
+    return isValidMotorSlot(value.motor_slot) &&
+        isValidMotorMode(value.mode) &&
+        isFiniteValue(value.pos_rad) &&
+        isFiniteValue(value.vel_rad_s) &&
+        isFiniteValue(value.torque_nm) &&
+        isFiniteValue(value.kp) &&
+        isFiniteValue(value.kd) &&
+        value.kp >= 0.0f &&
+        value.kd >= 0.0f;
 }
 
 // ===========================================================================

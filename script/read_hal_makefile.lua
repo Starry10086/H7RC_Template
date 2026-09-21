@@ -19,6 +19,9 @@ function main(target)
     local added_sources = {}
 
     local function add_source(source)
+        if source:find("portable/MemMang/", 1, true) then
+            return
+        end
         local fullpath = path.normalize(path.join(hal_dir, source))
         if os.isfile(fullpath) and not added_sources[fullpath] then
             target:add("files", fullpath)

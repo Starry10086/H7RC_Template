@@ -24,6 +24,18 @@ target("application", function()
     -- 从CubeMX生成的Makefile中读取hal的源文件和头文件
     on_load("script.read_hal_makefile")
 
+    -- FreeRTOS/CMSIS-RTOS 由 CubeMX 在启用后写入 Makefile。显式声明这些
+    -- 目录，确保 clangd 的 compile_commands.json 在 Makefile 尚未刷新时，
+    -- 也能解析 freertos.c 中的 FreeRTOS.h、cmsis_os.h 等头文件。
+    local hal_root = "bsp/HAL/rccs_slave"
+    add_includedirs(
+        path.join(hal_root, "Core/Inc"),
+        path.join(hal_root, "Drivers/CMSIS/Include"),
+        path.join(hal_root, "Middlewares/Third_Party/FreeRTOS/Source/include"),
+        path.join(hal_root, "Middlewares/Third_Party/FreeRTOS/Source/CMSIS_RTOS_V2"),
+        path.join(hal_root, "Middlewares/Third_Party/FreeRTOS/Source/portable/GCC/ARM_CM4F")
+    )
+
     -- SEGGER RTT backend
     add_files("third_party/segger_rtt/RTT/SEGGER_RTT.c")
     add_includedirs("platform/segger")

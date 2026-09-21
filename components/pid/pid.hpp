@@ -5,7 +5,7 @@
 #include <algorithm>
 #include <limits>
 
-namespace rmcs_core::controller::pid {
+namespace pid {
 
 class PidCalculator {
 public:

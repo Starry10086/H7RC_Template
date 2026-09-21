@@ -1,6 +1,6 @@
 #pragma once
 
-#include "components/messaging/state_topic.hpp"
+#include "components/messaging/sample.hpp"
 #include "devices/laser/laser_distance.hpp"
 #include "platform/stm32/uart_port.hpp"
 
@@ -32,10 +32,8 @@ class Stp23 final {
 public:
     Stp23(
         platform::UartPort& uart,
-        messaging::StateTopic<LaserDistance>& distance_topic,
         const Stp23Config& config = {}) noexcept
         : uart_(uart)
-        , distance_topic_(distance_topic)
         , config_(config) {}
 
     Stp23(const Stp23&) = delete;
@@ -87,6 +85,15 @@ public:
                 consumeByte(bytes[i], now_ms);
             }
         }
+    }
+
+    bool readState(messaging::Sample<LaserDistance>& sample) const noexcept {
+        if (!sample_valid_) {
+            return false;
+        }
+
+        sample = sample_;
+        return true;
     }
 
     bool initialized() const noexcept {
@@ -232,7 +239,10 @@ private:
 
         if(valid_point_count != 0U){
             const uint32_t average_mm = (distance_sum_mm + valid_point_count / 2U) / valid_point_count;
-            distance_topic_.publish(LaserDistance{.distance_mm = average_mm}, now_ms);
+            sample_.value = LaserDistance{.distance_mm = average_mm};
+            sample_.timestamp_ms = now_ms;
+            sample_valid_ = true;
+            ++sample_.sequence;
             ++stats_.valid_frames;
         }
         else{
@@ -298,7 +308,8 @@ private:
     }
 
     platform::UartPort& uart_;
-    messaging::StateTopic<LaserDistance>& distance_topic_;
+    messaging::Sample<LaserDistance> sample_{};
+    bool sample_valid_{false};
     Stp23Config config_{};
 
     std::array<uint8_t, frame_size_> frame_{};

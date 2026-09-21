@@ -1,9 +1,9 @@
 #pragma once
 
+#include "components/messaging/sample.hpp"
 #include "platform/stm32/async_transfer.hpp"
 #include "platform/stm32/spi_bus.hpp"
 #include "platform/stm32/spi_device.hpp"
-#include "components/messaging/state_topic.hpp"
 #include "devices/imu/imu_state.hpp"
 
 #include <array>
@@ -59,11 +59,11 @@ class Bmi088 final{
 public:
     Bmi088(platform::SpiBus& spi_bus,
            const Bmi088Config& config,
-           Bmi088DmaStorage& dma_storage,
-           messaging::StateTopic<ImuState>& state_topic) noexcept;
+           Bmi088DmaStorage& dma_storage) noexcept;
 
     bool init()noexcept;
     void process(uint32_t now_ms) noexcept;
+    bool readState(messaging::Sample<ImuState>& sample) const noexcept;
 
     bool ready() const noexcept { return inited_ && state_ != Bmi088State::Fault; }
     bool hasFault() const noexcept { return state_ == Bmi088State::Fault; }
@@ -97,8 +97,9 @@ private:
     platform::SpiDevice gyro_device_;
     Bmi088DmaStorage& dma_storage_;
 
-    messaging::StateTopic<ImuState>& state_topic_;
     ImuState imu_state_{};
+    messaging::Sample<ImuState> sample_{};
+    bool sample_valid_{false};
 
     platform::SpiTransfer transfer_{};
 

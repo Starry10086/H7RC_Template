@@ -1,9 +1,8 @@
 #pragma once
 
-#include "components/messaging/state_topic.hpp"
+#include "components/messaging/sample.hpp"
 #include "devices/motors/motor_state.hpp"
 #include "platform/can/can_types.hpp"
-#include "platform/stm32/timebase.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -89,9 +88,7 @@ public:
 
     RsMotor() = delete;
 
-    RsMotor(const Config& config,
-            messaging::StateTopic<MotorState>& state_topic) noexcept
-        : state_topic_(state_topic) {
+    RsMotor(const Config& config) noexcept {
         configure(config);
     }
 
@@ -244,17 +241,14 @@ public:
         temperature_c_ =
             static_cast<float>(raw_temperature) * 0.1F;
 
-        state_topic_.publish(
-            MotorState{
-                .pos_rad = position_rad_,
-                .vel_rad_s = velocity_rad_s_,
-                .torque_nm = torque_nm_,
-                .temperature_c = temperature_c_,
-                .fault_code =
-                    static_cast<uint32_t>(
-                        feedback_fault_flags_)
-            },
-            platform::nowMs());
+        publishFeedback(MotorState{
+            .pos_rad = position_rad_,
+            .vel_rad_s = velocity_rad_s_,
+            .torque_nm = torque_nm_,
+            .temperature_c = temperature_c_,
+            .fault_code = 0U
+        },
+        frame.received_at_ms);
     }
 
     can::Frame makeEnableFrame() const noexcept {
@@ -428,7 +422,23 @@ public:
         return type_;
     }
 
+    bool readState(messaging::Sample<MotorState>& sample) const noexcept {
+        if (!feedback_valid_) {
+            return false;
+        }
+
+        sample = feedback_sample_;
+        return true;
+    }
+
 private:
+    void publishFeedback(const MotorState& value, std::uint32_t timestamp_ms) noexcept {
+        feedback_sample_.value = value;
+        feedback_sample_.timestamp_ms = timestamp_ms;
+        feedback_valid_ = true;
+        ++feedback_sample_.sequence;
+    }
+
     static constexpr Limits limitsFor(Type type) noexcept {
         switch (type) {
         case Type::RS01:
@@ -528,8 +538,6 @@ private:
         return frame;
     }
 
-    messaging::StateTopic<MotorState>& state_topic_;
-
     Type type_{Type::RS01};
     Limits limits_{limitsFor(Type::RS01)};
 
@@ -549,8 +557,10 @@ private:
     float multi_turn_position_rad_{0.0F};
 
     uint8_t feedback_fault_flags_{0U};
-    OperatingState operating_state_{
-        OperatingState::unknown};
+    OperatingState operating_state_{OperatingState::unknown};
+
+    messaging::Sample<MotorState> feedback_sample_{};
+    bool feedback_valid_{false};
 };
 
 } // namespace device

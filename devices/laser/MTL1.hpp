@@ -1,6 +1,6 @@
 #pragma once
 
-#include "components/messaging/state_topic.hpp"
+#include "components/messaging/sample.hpp"
 #include "devices/laser/laser_distance.hpp"
 #include "platform/stm32/uart_port.hpp"
 
@@ -29,12 +29,9 @@ struct MTL1Stats {
 
 class MTL1 final {
 public:
-    MTL1(
-        platform::UartPort& uart,
-        messaging::StateTopic<LaserDistance>& distance_topic,
+    MTL1(platform::UartPort& uart,
         const MTL1Config& config = {}) noexcept
         : uart_(uart)
-        , distance_topic_(distance_topic)
         , config_(config) {}
 
     MTL1(const MTL1&) = delete;
@@ -97,6 +94,14 @@ public:
                has_received_frame_ &&
                static_cast<uint32_t>(now_ms - last_frame_ms_) <=
                    config_.offline_timeout_ms;
+    }
+    bool readState(messaging::Sample<LaserDistance>& sample) const noexcept {
+        if (!sample_valid_) {
+            return false;
+        }
+
+        sample = sample_;
+        return true;
     }
 
     uint32_t lastFrameTimeMs() const noexcept {
@@ -186,7 +191,10 @@ private:
         const uint32_t value = readUint32Be(&frame_[3]);
 
         if (isDistanceFunction(function)) {
-            distance_topic_.publish(LaserDistance{.distance_mm = value}, now_ms);
+            sample_.value = LaserDistance{.distance_mm = value};
+            sample_.timestamp_ms = now_ms;
+            sample_valid_ = true;
+            ++sample_.sequence;
             ++stats_.distance_frames;
         } else if (isFaultFunction(function)) {
             ++stats_.fault_frames;
@@ -254,7 +262,8 @@ private:
     }
 
     platform::UartPort& uart_;
-    messaging::StateTopic<LaserDistance>& distance_topic_;
+    messaging::Sample<LaserDistance> sample_{};
+    bool sample_valid_{false};
     MTL1Config config_{};
 
     std::array<uint8_t, frame_size_> frame_{};

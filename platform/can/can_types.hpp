@@ -21,6 +21,7 @@ struct Frame{
     FrameKind kind{FrameKind::Data};
     uint8_t length{0};
     std::array<uint8_t, 8> data{};
+    std::uint32_t received_at_ms{0U};
 };
 
 }

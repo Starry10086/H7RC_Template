@@ -6,7 +6,7 @@
 #include <cmath>
 #include <cstdint>
 
-#include "components/messaging/state_topic.hpp"
+#include "components/messaging/sample.hpp"
 #include "devices/motors/motor_state.hpp"
 #include "platform/can/can_types.hpp"
 #include "platform/stm32/timebase.hpp"
@@ -54,8 +54,7 @@ public:
     };
 
     DmMotor() = delete;
-    DmMotor(const Config& config, messaging::StateTopic<MotorState>& state_topic) noexcept
-    : state_topic_(state_topic){
+    DmMotor(const Config& config) noexcept{
         configure(config);
     }
 
@@ -132,15 +131,14 @@ public:
         T_MOS = static_cast<float>(data[6]);
         T_Rotor = static_cast<float>(data[7]);
 
-        state_topic_.publish(
-            MotorState{
-                .pos_rad = Angle,
-                .vel_rad_s = VEL,
-                .torque_nm = TOR,
-                .temperature_c = T_Rotor,
-                .fault_code = static_cast<uint32_t>(ERR),
-            },
-            platform::nowMs());
+        publishFeedback(MotorState{
+            .pos_rad = Angle,
+            .vel_rad_s = VEL,
+            .torque_nm = TOR,
+            .temperature_c = T_MOS,
+            .fault_code = 0U
+        },
+        frame.received_at_ms);
     }
 
     can::Frame makeControlFrame(float target_position,
@@ -256,6 +254,15 @@ public:
     can::Frame makeClearErrorFrame() const noexcept {
         return makeSpecialCommandFrame(0xFBU);
     }
+
+    bool readState(messaging::Sample<MotorState>& sample) const noexcept {
+        if (!feedback_valid_) {
+            return false;
+        }
+
+        sample = feedback_sample_;
+        return true;
+    }
     float angle() const { return Angle; }
     float velocity() const { return VEL; }
     float torque() const { return TOR; }
@@ -266,6 +273,13 @@ public:
 
 
 private:
+    void publishFeedback(const MotorState& value, std::uint32_t timestamp_ms) noexcept{
+        feedback_sample_.value = value;
+        feedback_sample_.timestamp_ms = timestamp_ms;
+        feedback_valid_ = true;
+        ++feedback_sample_.sequence;
+    }
+
     can::Frame makeDataFrame() const noexcept {
         can::Frame frame{};
         frame.id = command_id_;
@@ -335,8 +349,6 @@ private:
             static_cast<float>(raw_max) / span);
     }
 
-    messaging::StateTopic<MotorState>& state_topic_;
-
     uint8_t ERR{0U};
     float Angle{0.0f};
     float VEL{0.0f};
@@ -355,5 +367,8 @@ private:
     float Tor_Max{0.0f};
     bool reversed{false};
     bool multi_turn_angle_enabled{false};
+
+    messaging::Sample<MotorState> feedback_sample_{};
+    bool feedback_valid_{false};
 };
 }
