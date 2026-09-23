@@ -12,15 +12,12 @@
 
 // 前向声明
 namespace platform {
-class UsbCdc;
+    class UsbCdc;
 }
 
-namespace robot::control {
-class ControlInputHub;
-}
-
-namespace robot::telemetry {
-class TelemetryHub;
+namespace robot::data {
+    class ControlInputHub;
+    class TelemetryHub;
 }
 
 namespace robot::link {
@@ -41,8 +38,8 @@ namespace robot::link {
     class HostLink final {
     public:
         HostLink(platform::UsbCdc& usb,
-                 control::ControlInputHub& inputs,
-                 telemetry::TelemetryHub& telemetry) noexcept;
+                 data::ControlInputHub& inputs,
+                 data::TelemetryHub& telemetry) noexcept;
 
         HostLink(const HostLink&) = delete;
         HostLink& operator=(const HostLink&) = delete;
@@ -113,8 +110,8 @@ namespace robot::link {
         }
 
         platform::UsbCdc& usb_;
-        control::ControlInputHub& inputs_;
-        telemetry::TelemetryHub& telemetry_;
+        data::ControlInputHub& inputs_;
+        data::TelemetryHub& telemetry_;
 
         protocol::StreamDecoder decoder_{};
         protocol::StreamEncoder encoder_{};

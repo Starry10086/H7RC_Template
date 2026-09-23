@@ -1,6 +1,6 @@
-#include "robot/control/control_input_hub.hpp"
+#include "robot/data/control_input_hub.hpp"
 
-namespace robot::control{
+namespace robot::data{
     bool ControlInputHub::init() noexcept{
         if(!chassis_.init()){
             return false;

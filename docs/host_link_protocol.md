@@ -40,22 +40,21 @@ USB CDC 是字节流，解析不得把 USB 包边界当作消息边界。以下�
 
 | ID | 名称 | 方向 | Payload | 字节 | 周期 |
 |---|---|---|---|---|---|
-| `0x01` | `laser_distance` | dev→host | `u32 distance_mm` | 4 | 20 ms |
-| `0x02` | `chassis_vel_cmd` | host→dev | `f32 vx, vy, omega` | 12 | 上位机决定 |
-| `0x03` | `dji_motor_cmd` | host→dev | `MotorCmdWire` | 25 | 上位机决定 |
-| `0x04` | `dm_motor_cmd` | host→dev | `MotorCmdWire` | 25 | 上位机决定 |
-| `0x05` | `rs_motor_cmd` | host→dev | `MotorCmdWire` | 25 | 上位机决定 |
-| `0x40` | `motor_state` | dev→host | `MotorStateWire` ×6 电机 | 23 | 10 ms |
-| `0x41` | `imu_state` | dev→host | `6×f32 + u32` | 28 | 5 ms |
-| `0x42` | `link_stats` | dev→host | `8×u16` | 16 | 500 ms |
+| `0x01` | `chassis_vel_cmd` | host→dev | `f32 vx, vy, omega` | 12 | 上位机周期发送（`usb_link_test` 默认约 1000 Hz） |
+| `0x02` | `dji_motor_cmd` | host→dev | `MotorCmdWire` | 23 | 上位机周期发送（直控时） |
+| `0x03` | `dm_motor_cmd` | host→dev | `MotorCmdWire` | 23 | 上位机周期发送 |
+| `0x04` | `rs_motor_cmd` | host→dev | `MotorCmdWire` | 23 | 上位机周期发送 |
+| `0x40` | `laser_distance` | dev→host | `u32 distance_mm` | 4 | 20 ms |
+| `0x41` | `motor_state` | dev→host | `MotorStateWire`（每帧 1 个） | 21 | 10 ms |
+| `0x42` | `imu_state` | dev→host | `6×f32 + u32` | 28 | 5 ms |
+| `0x43` | `link_stats` | dev→host | `8×u16` | 16 | 500 ms |
 
 方向由 `protocol::direction()` 固定。收到方向不符的帧一律丢弃。
 
 **ID 区段划分**（扩展时按区段取号）：
 
 ```
-0x01         历史遗留遥测（保留兼容）
-0x02 - 0x05  已用：底盘 / 各族电机命令
+0x01 - 0x04  已用：底盘 / 各族电机命令
 0x06 - 0x1F  预留：执行器命令   (host -> dev)
 0x20 - 0x3F  预留：配置 / 握手  (双向)
 0x40 - 0x5F  遥测              (dev -> host)，新增遥测一律进这里
@@ -64,28 +63,26 @@ USB CDC 是字节流，解析不得把 USB 包边界当作消息边界。以下�
 
 ## 电机寻址
 
-`MotorCmdWire` 用 **真实总线 ID + 所在 CAN 总线号** 寻址：
+`MotorCmdWire` 用固件分配的**逻辑电机槽位**寻址。CAN 总线和真实 CAN ID
+由下位机路由表决定，上位机不直接拼 CAN 帧：
 
 ```cpp
 struct [[gnu::packed]] MotorCmdWire {
-    uint8_t  can_bus;     // 1 / 2 / 3
-    uint16_t bus_id;      // 真实总线 ID，2 字节（DJI 的 0x201 已超 255）
+    uint8_t  motor_slot;  // MotorSlot：0..6
     uint8_t  motor_type;  // 类型断言，0xFF = 不校验
     uint8_t  mode;        // WireMotorMode
     float pos_rad, vel_rad_s, torque_nm, kp, kd;
 };
 ```
 
-当前路由表（`robot/link/motor_route.hpp`，全部在 CAN2）：
+当前逻辑槽位和固件配置：
 
-| 消息 | can_bus | bus_id | 电机 | 类型 |
-|---|---|---|---|---|
-| `0x03` | 2 | `0x201` | 底盘左前 | M3508 |
-| `0x03` | 2 | `0x202` | 底盘右前 | M3508 |
-| `0x03` | 2 | `0x203` | 底盘右后 | M3508 |
-| `0x03` | 2 | `0x204` | 底盘左后 | M3508 |
-| `0x04` | 2 | `0x001` | DM4310（反馈 `0x11`） | DM_J4310_2EC |
-| `0x05` | 2 | `0x003` | RS01（host_id `0xFD`） | RS01 |
+| 槽位 | 电机 | 固件 CAN 配置 | 类型 |
+|---:|---|---|---|
+| 0..3 | 底盘左前、右前、右后、左后 | CAN1，反馈 `0x201..0x204` | M3508 |
+| 4 | DM4310 | CAN2，命令 `0x001`，反馈 `0x011` | DM_J4310_2EC |
+| 5 | RS01 | CAN2，电机 ID `0x03` | RS01 |
+| 6 | RS05 | CAN2，电机 ID `0x01` | RS05 |
 
 `mode` 取值（`WireMotorMode`）：`0` 力矩 / `1` 速度 / `2` 位置 / `3` 位置速度 / `4` MIT。
 超出范围的帧被拒收并计入 `bad_field`。
@@ -107,8 +104,8 @@ USB 命令 publish 进固件现有的 `CommandTopic`，因此自动继承其超�
 
 底盘 4 个轮子的 `command` 话题平时由 `WheelVelController`（速度环）每拍写入。
 
-- **`0x02` 底盘速度**：走速度环，正常用法。
-- **`0x03` 直控轮子力矩**：调试 / 自定义控制器用法。收到后该轮进入 100 ms
+- **`0x01` 底盘速度**：走速度环，正常用法。
+- **`0x02` 直控轮子力矩**：调试 / 自定义控制器用法。收到后该轮进入 100 ms
   的"直控窗口"，速度环跳过它、不覆盖 USB 给的力矩；上位机停发后窗口过期，
   速度环无缝接回。
 
@@ -116,7 +113,7 @@ USB 命令 publish 进固件现有的 `CommandTopic`，因此自动继承其超�
 "命令发下去了但完全没作用"。仲裁由 `HostLink::wheelDirectMask()` 生成，
 传给 `Robot::processControllers()`。
 
-## 链路诊断（0x42）
+## 链路诊断（0x43）
 
 八个计数器：`crc_error / cobs_error / frame_too_long / unknown_id /
 bad_length / bad_field / route_miss / tx_dropped`。饱和在 `0xFFFF` 不回卷。
@@ -130,7 +127,7 @@ bad_length / bad_field / route_miss / tx_dropped`。饱和在 `0xFFFF` 不回卷
 | `unknown_id` | 上位机发了下位机不认识的 ID（版本不同步） |
 | `bad_length` | payload 长度与期望不符（**改了协议但只更新了一端**） |
 | `bad_field` | `mode` 越界、`motor_type` 与实配不符，或有 NaN/Inf 参数 |
-| `route_miss` | `(can_bus, bus_id)` 在路由表里查不到 |
+| `route_miss` | 逻辑槽位没有对应的固件电机 |
 | `tx_dropped` | 发送缓冲满 —— 上位机没在读，或遥测周期配得太快 |
 
 ## 数据流
@@ -141,8 +138,8 @@ bad_length / bad_field / route_miss / tx_dropped`。饱和在 `0xFFFF` 不回卷
     -> UsbCdc::onReceiveFromIsr -> SPSC 环 (1024 B)
   主循环: HostLink::processRx -> popRxByte (限额 256 B/轮)
     -> StreamDecoder::pushByte -> FrameView -> RX 表校验分发
-      |- 0x02 -> chassis.vel_cmd -> ChassisController -> 速度环 -> 轮命令
-      |- 0x03/04/05 -> 路由表 -> CommandTopic<MotorCommand>
+      |- 0x01 -> chassis.vel_cmd -> ChassisController -> 速度环 -> 轮命令
+      |- 0x02/03/04 -> CommandTopic<MotorCommand>
                               -> readMotorCmd 守卫 -> *Tx -> CAN
 
 下位机 -> 上位机:
@@ -205,11 +202,11 @@ target_sources(your_node PRIVATE ${REPO_ROOT}/third_party/nanocobs/cobs.c)
 
 | 消息 | ROS2 话题 / 类型 |
 |---|---|
-| `0x01` | `sensor_msgs/Range` |
-| `0x40` | 自定义 `MotorState[]`，按 `(can_bus, bus_id)` 分键 |
-| `0x41` | `sensor_msgs/Imu` |
-| `0x02` ← | 订阅 `geometry_msgs/Twist`（`cmd_vel`） |
-| `0x03/04/05` ← | 订阅自定义 `MotorCommand` |
+| `0x40` | `sensor_msgs/Range` |
+| `0x41` | 自定义 `MotorState[]`，按 `motor_slot` 分键 |
+| `0x42` | `sensor_msgs/Imu` |
+| `0x01` ← | 订阅 `geometry_msgs/Twist`（`cmd_vel`） |
+| `0x02/03/04` ← | 订阅自定义 `MotorCommand` |
 
 两个容易踩的坑：
 

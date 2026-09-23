@@ -24,6 +24,7 @@ public:
         motor_enable = 3,
         motor_stop = 4,
         set_mechanical_zero = 6,
+        set_parameter = 18,
         active_report = 24
     };
 
@@ -123,19 +124,18 @@ public:
      * 接收反馈帧的低 16 位：
      *
      * bit15~8 = 电机 ID
-     * bit7~0  = 主机 ID
+     * bit7~0  = 主机 ID（反馈帧可能因设备配置不同而变化）
      *
      * 通信类型、故障位和运行状态不参与 Router 匹配，
      * 由 handleCanFrame() 再次检查。
      */
     uint32_t receiveRouteId() const noexcept {
-        return
-            (static_cast<uint32_t>(motor_id_) << 8U) |
-            static_cast<uint32_t>(host_id_);
+        return static_cast<uint32_t>(motor_id_) << 8U;
     }
 
     static constexpr uint32_t receiveRouteMask() noexcept {
-        return 0x0000FFFFU;
+        // 只按电机 ID 路由；主机 ID 是反馈帧中的来源字段，不作为固定匹配项。
+        return 0x0000FF00U;
     }
 
     void handleCanFrame(const can::Frame& frame) noexcept {
@@ -165,11 +165,7 @@ public:
         const uint8_t received_motor_id =
             static_cast<uint8_t>((frame.id >> 8U) & 0xFFU);
 
-        const uint8_t received_host_id =
-            static_cast<uint8_t>(frame.id & 0xFFU);
-
-        if (received_motor_id != motor_id_ ||
-            received_host_id != host_id_) {
+        if (received_motor_id != motor_id_) {
             return;
         }
 
@@ -246,7 +242,7 @@ public:
             .vel_rad_s = velocity_rad_s_,
             .torque_nm = torque_nm_,
             .temperature_c = temperature_c_,
-            .fault_code = 0U
+            .fault_code = static_cast<uint32_t>(feedback_fault_flags_)
         },
         frame.received_at_ms);
     }
@@ -281,6 +277,23 @@ public:
             static_cast<uint16_t>(host_id_));
 
         frame.data[0] = 1U;
+        return frame;
+    }
+
+    // RobStride 的 MIT 运控模式参数：run_mode (0x7005) = 0。
+    // 写参数前应先停机，再使能；由 MitMotorTx 按状态机发送。
+    can::Frame makeSetMitModeFrame() const noexcept {
+        can::Frame frame = makeCommandFrame(
+            CommunicationType::set_parameter,
+            static_cast<uint16_t>(host_id_));
+        frame.data[0] = 0x05U;
+        frame.data[1] = 0x70U;
+        frame.data[2] = 0x00U;
+        frame.data[3] = 0x00U;
+        frame.data[4] = 0x00U;
+        frame.data[5] = 0x00U;
+        frame.data[6] = 0x00U;
+        frame.data[7] = 0x00U;
         return frame;
     }
 
@@ -457,12 +470,12 @@ private:
 
         case Type::RS05:
             return Limits{
-                .position_min = -12.57F,
-                .position_max = 12.57F,
-                .velocity_min = -50.0F,
-                .velocity_max = 50.0F,
-                .torque_min = -5.5F,
-                .torque_max = 5.5F,
+                .position_min = -12.5663706F,
+                .position_max = 12.5663706F,
+                .velocity_min = -33.0F,
+                .velocity_max = 33.0F,
+                .torque_min = -17.0F,
+                .torque_max = 17.0F,
                 .kp_min = 0.0F,
                 .kp_max = 500.0F,
                 .kd_min = 0.0F,

@@ -48,8 +48,7 @@ target("application", function()
     add_files(
         "app/**.cpp",
         "components/**.c",
-        "components/**.cpp",
-        "control/**.cpp"
+        "components/**.cpp"
     )
     add_files("devices/**.cpp", "platform/**.cpp", "robot/**.cpp")
     add_includedirs(".")

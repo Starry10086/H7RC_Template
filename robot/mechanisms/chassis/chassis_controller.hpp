@@ -2,10 +2,9 @@
 
 #include "components/pid/pid.hpp"
 #include "devices/motors/dji/dji_motor.hpp"
-#include "robot/chassis/chassis_types.hpp"
-#include "robot/control/control_input_hub.hpp"
+#include "robot/mechanisms/chassis/chassis_types.hpp"
+#include "robot/data/control_input_hub.hpp"
 #include "robot/motor/motor.hpp"
-#include "robot/motor/motor_slot.hpp"
 
 #include <array>
 #include <cstdint>
@@ -30,7 +29,7 @@ namespace robot::chassis{
     public:
         ChassisController(const ChassisConfig& config, const WheelPidConfig& gain) noexcept;
         void process(std::uint32_t now_ms,
-                     const control::ControlInputSnapshot& input,
+                     const data::ControlInputSnapshot& input,
                      Wheels& wheels) noexcept;
     private:
         bool calculateTargets(const ChassisVelCmd& cmd, std::array<float, 4U>& targets) const noexcept;

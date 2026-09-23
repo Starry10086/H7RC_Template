@@ -4,7 +4,7 @@
 #include "platform/segger/rtt.hpp"
 #include "components/logging/log.hpp"
 #include "platform/stm32/timebase.hpp"
-#include "robot/control/control_input_hub.hpp"
+#include "robot/data/control_input_hub.hpp"
 #include "devices/imu/bmi088.hpp"
 #include <cstddef>
 
@@ -64,7 +64,7 @@ namespace app {
     // ================================ 主循环各阶段 ================================
     void App::controlTick(std::uint32_t now_ms) noexcept{
         robot_.processCanRx();
-        robot::control::ControlInputSnapshot inputs{};
+        robot::data::ControlInputSnapshot inputs{};
         control_inputs_.snapshot(inputs);
         now_ms = platform::nowMs();
         robot_.processControl(now_ms, inputs);
@@ -91,6 +91,7 @@ namespace app {
         usb_cdc_.processTx();
     }
     void App::diagnosticsStep() noexcept{
+        const auto can2 = can2_.stats();
         LOG_INFO("RTOS missed=%lu tx_failed_ticks=%lu",
             static_cast<unsigned long>(AppRtos_ControlMissedTicks()),
             static_cast<unsigned long>(motor_tx_failed_ticks_.load(std::memory_order_relaxed)));
@@ -99,6 +100,13 @@ namespace app {
             static_cast<unsigned long>(AppRtos_ControlStackHighWaterMark()),
             static_cast<unsigned long>(AppRtos_SensorStackHighWaterMark()),
             static_cast<unsigned long>(AppRtos_LinkStackHighWaterMark()));
+        LOG_INFO("CAN2 rx=%lu drop=%lu invalid=%lu hal=%lu tx=%lu rejected=%lu",
+            static_cast<unsigned long>(can2.received_frames),
+            static_cast<unsigned long>(can2.dropped_frames),
+            static_cast<unsigned long>(can2.invalid_frames),
+            static_cast<unsigned long>(can2.hal_error),
+            static_cast<unsigned long>(can2.queued_transmit_frames),
+            static_cast<unsigned long>(can2.rejected_transmit_frames));
     }
 
     App& instance() noexcept {

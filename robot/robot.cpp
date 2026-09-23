@@ -3,9 +3,9 @@
 #include "devices/motors/dji/dji_command_group.hpp"
 #include "devices/motors/motor_state.hpp"
 #include "platform/can/can_types.hpp"
-#include "robot/control/control_input_hub.hpp"
+#include "robot/data/control_input_hub.hpp"
+#include "robot/data/telemetry_hub.hpp"
 #include "robot/motor/motor_slot.hpp"
-#include "robot/telemetry/telemetry_hub.hpp"
 
 #include <cstddef>
 #include <stdint.h>
@@ -39,44 +39,54 @@ Robot::Robot(platform::CanBus& can1,
     : can1_(can1)
     , can2_(can2)
     , can3_(can3)
+    , bmi088_{spi2, bmi088_config, bmi088_dma}
+    , mtl1_{uart10, mtl1_config}
     , chassis_wheels_{chassis::Dji{device::DjiMotor::Config{device::DjiMotor::Type::M3508}},
           chassis::Dji{device::DjiMotor::Config{device::DjiMotor::Type::M3508}},
           chassis::Dji{device::DjiMotor::Config{device::DjiMotor::Type::M3508}},
           chassis::Dji{device::DjiMotor::Config{device::DjiMotor::Type::M3508}}}
-    , rs01_{device::RsMotor::Config{device::RsMotor::Type::RS01, 0x03U}.set_host_id(0xFDU)}
-    , dm4310_{device::DmMotor::Config{device::DmMotor::Type::DM_J4310_2EC,0x01U}.set_control_mode(device::DmMotor::ControlMode::MIT)}
-    , bmi088_{spi2, bmi088_config, bmi088_dma}
-    , mtl1_{uart10, mtl1_config}
+    , arm_motors_{motor::Motor<device::DmMotor>{device::DmMotor::Config{device::DmMotor::Type::DM_J4310_2EC, 0x01U}},
+                  motor::Motor<device::RsMotor>{device::RsMotor::Config{device::RsMotor::Type::RS01, 0x03U}},
+                  motor::Motor<device::RsMotor>{device::RsMotor::Config{device::RsMotor::Type::RS05, 0x01U}}}
     , chassis_controller_{chassis_config, wheel_pid_config}
-    , chassis_dji_tx_{can2_, device::DjiCommandGroup::m3508_m2006_201_to_204, {&chassis_wheels_[0], &chassis_wheels_[1], &chassis_wheels_[2], &chassis_wheels_[3]}}
-    , rs01_tx{can2_, rs01_}
-    , dm4310_tx_{can2_, dm4310_}
+    , arm_controller_{arm_motors_}
+    , chassis_dji_tx_{can1_, device::DjiCommandGroup::m3508_m2006_201_to_204, {&chassis_wheels_[0], &chassis_wheels_[1], &chassis_wheels_[2], &chassis_wheels_[3]}}
+    , joint1_tx_{can2_, arm_motors_.joint1}
+    , joint2_tx_{can2_, arm_motors_.joint2}
+    , joint3_tx_{can2_, arm_motors_.joint3}
     {}
 
 bool Robot::init() noexcept {
     for(std::size_t i = 0U; i < chassis_wheels_.size(); ++i){
-        if(!can2_router_.bindExact(can::IdFormat::Standard,
+        if(!can1_router_.bindExact(can::IdFormat::Standard,
                                    0x201U + static_cast<std::uint32_t>(i),
                                    chassis_wheels_[i].driver())){
             return false;
         }
     }
-    if(!can2_router_.bindMask(can::IdFormat::Extended, 
-                              rs01_.driver().receiveRouteId(), 
-                              rs01_.driver().receiveRouteMask(), 
-                              rs01_.driver())){
-        return false;
-    }
     if(!can2_router_.bindExact(can::IdFormat::Standard,
                                0x11U,
-                               dm4310_.driver())){
+                               arm_motors_.joint1.driver())){
+        return false;
+    }
+    if(!can2_router_.bindMask(can::IdFormat::Extended, 
+                              arm_motors_.joint2.driver().receiveRouteId(), 
+                              arm_motors_.joint2.driver().receiveRouteMask(), 
+                              arm_motors_.joint2.driver())){
+        return false;
+    }
+    if(!can2_router_.bindMask(can::IdFormat::Extended, 
+                              arm_motors_.joint3.driver().receiveRouteId(), 
+                              arm_motors_.joint3.driver().receiveRouteMask(), 
+                              arm_motors_.joint3.driver())){
         return false;
     }
 
     motor_tx_scheduler_.clear();
     if(!motor_tx_scheduler_.add(chassis_dji_tx_) ||
-       !motor_tx_scheduler_.add(rs01_tx) ||
-       !motor_tx_scheduler_.add(dm4310_tx_)){
+       !motor_tx_scheduler_.add(joint1_tx_) ||
+       !motor_tx_scheduler_.add(joint2_tx_) ||
+       !motor_tx_scheduler_.add(joint3_tx_)){
         return false;
     }
     return can1_.start() && can2_.start() && can3_.start() && 
@@ -84,8 +94,13 @@ bool Robot::init() noexcept {
 }
 
 void Robot::armMotorOutputs() noexcept {
-    rs01_tx.requestEnable();
-    dm4310_tx_.requestEnable();
+    // RS 电机要求先收到一帧零 MIT 命令，再停机、切换到 MIT 模式并使能。
+    (void)joint1_tx_.sendZero();
+    (void)joint2_tx_.sendZero();
+    (void)joint3_tx_.sendZero();
+    joint1_tx_.requestEnable();
+    joint2_tx_.requestEnable();
+    joint3_tx_.requestEnable();
 }
 
 void Robot::processCanBus(platform::CanBus& bus, CanRouter& router) noexcept {
@@ -102,23 +117,9 @@ void Robot::processCanRx() noexcept {
     processCanBus(can3_, can3_router_);
 }
 
-void Robot::processControl(uint32_t now_ms, const control::ControlInputSnapshot& input) noexcept {
+void Robot::processControl(uint32_t now_ms, const data::ControlInputSnapshot& input) noexcept {
     chassis_controller_.process(now_ms, input, chassis_wheels_);
-    const auto apply_mit = [&](motor::MotorSlot slot, auto& motor){
-        motor.clearCommand();
-        const std::size_t index = static_cast<std::size_t>(slot);
-        if(!input.motors_valid[index]){
-            return;
-        }
-        const auto& sample = input.motors[index];
-        if(sample.value.mode != device::MotorCommandMode::Mit){
-            return;
-        }
-        motor.setCommand(sample.value, sample.timestamp_ms);
-    };
-
-    apply_mit(motor::MotorSlot::rs01, rs01_);
-    apply_mit(motor::MotorSlot::dm4310, dm4310_);
+    arm_controller_.process(now_ms, input);
 }
 
 bool Robot::processMotorTx(uint32_t now_ms) noexcept {
@@ -130,7 +131,7 @@ void Robot::processDevices(uint32_t now_ms) noexcept {
     mtl1_.process(now_ms);
 }
 
-void Robot::publishMotorTelemetry(telemetry::TelemetryHub& telemetry) noexcept{
+void Robot::publishMotorTelemetry(data::TelemetryHub& telemetry) noexcept{
     const auto publish = [&](motor::MotorSlot slot, auto& motor){
         messaging::Sample<device::MotorState> sample{};
         if(motor.driver().readState(sample)){
@@ -141,11 +142,12 @@ void Robot::publishMotorTelemetry(telemetry::TelemetryHub& telemetry) noexcept{
     for(std::size_t i = 0U; i < chassis_wheels_.size(); ++i){
         publish(static_cast<motor::MotorSlot>(i), chassis_wheels_[i]);
     }
-    publish(motor::MotorSlot::rs01, rs01_);
-    publish(motor::MotorSlot::dm4310, dm4310_);
+    publish(motor::MotorSlot::joint1, arm_motors_.joint1);
+    publish(motor::MotorSlot::joint2, arm_motors_.joint2);
+    publish(motor::MotorSlot::joint3, arm_motors_.joint3);
 }
 
-void Robot::publishSensorTelemetry(telemetry::TelemetryHub& telemetry) noexcept{
+void Robot::publishSensorTelemetry(data::TelemetryHub& telemetry) noexcept{
     messaging::Sample<device::ImuState> imu_sample{};
     if(bmi088_.readState(imu_sample)){
         telemetry.publishImu(imu_sample);

@@ -6,8 +6,8 @@
 #include "platform/stm32/uart_port.hpp"
 #include "platform/stm32/usb_cdc.hpp"
 #include "robot/link/host_link.hpp"
-#include "robot/control/control_input_hub.hpp"
-#include "robot/telemetry/telemetry_hub.hpp"
+#include "robot/data/control_input_hub.hpp"
+#include "robot/data/telemetry_hub.hpp"
 #include "robot/robot.hpp"
 #include "spi.h"
 #include "i2c.h"
@@ -40,8 +40,8 @@ public:
     void linkStep(std::uint32_t now_ms, std::uint32_t events) noexcept;
     void diagnosticsStep() noexcept;
 
-    robot::control::ControlInputHub& controlInputs() noexcept { return control_inputs_; }
-    robot::telemetry::TelemetryHub& telemetry() noexcept { return telemetry_; }
+    robot::data::ControlInputHub& controlInputs() noexcept { return control_inputs_; }
+    robot::data::TelemetryHub& telemetry() noexcept { return telemetry_; }
 
     // ================================ 中断桥接 ================================
     void onFdcanRxFifo0Interrupt(FDCAN_HandleTypeDef& handle) noexcept;
@@ -70,8 +70,8 @@ private:
     platform::UartPort uart10_{huart10, app::dma_storage::uart10, rx_only_uart};
     platform::UsbCdc usb_cdc_{};
 
-    robot::control::ControlInputHub control_inputs_{};
-    robot::telemetry::TelemetryHub telemetry_{};
+    robot::data::ControlInputHub control_inputs_{};
+    robot::data::TelemetryHub telemetry_{};
 
     robot::Robot robot_;
     robot::link::HostLink host_link_;

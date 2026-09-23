@@ -9,7 +9,7 @@
 #include <cstddef>
 #include <cstdint>
 
-namespace robot::motor_tx{
+namespace robot::motor{
     class DjiGroupTx final{
     public:
         using Dji = motor::Motor<device::DjiMotor>;

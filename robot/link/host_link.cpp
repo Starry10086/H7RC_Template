@@ -3,8 +3,8 @@
 #include "components/messaging/sample.hpp"
 #include "devices/motors/motor_command.hpp"
 #include "platform/stm32/usb_cdc.hpp"
-#include "robot/control/control_input_hub.hpp"
-#include "robot/telemetry/telemetry_hub.hpp"
+#include "robot/data/control_input_hub.hpp"
+#include "robot/data/telemetry_hub.hpp"
 
 namespace robot::link {
 
@@ -33,16 +33,21 @@ namespace {
             expected_type = static_cast<std::uint8_t>(protocol::WireDjiMotorType::m3508);
         break;
 
-        case motor::MotorSlot::dm4310:
+        case motor::MotorSlot::joint1:
             expected_id = protocol::MessageId::dm_motor_cmd;
             expected_mode = protocol::WireMotorMode::mit;
             expected_type = static_cast<std::uint8_t>(protocol::WireDmMotorType::dm_j4310_2ec);
         break;
 
-        case motor::MotorSlot::rs01:
+        case motor::MotorSlot::joint2:
             expected_id = protocol::MessageId::rs_motor_cmd;
             expected_mode = protocol::WireMotorMode::mit;
             expected_type = static_cast<std::uint8_t>(protocol::WireRsMotorType::rs01);
+        break;
+        case motor::MotorSlot::joint3:
+            expected_id = protocol::MessageId::rs_motor_cmd;
+            expected_mode = protocol::WireMotorMode::mit;
+            expected_type = static_cast<std::uint8_t>(protocol::WireRsMotorType::rs05);
         break;
 
         default:
@@ -65,8 +70,8 @@ namespace {
     }};
 
     HostLink::HostLink(platform::UsbCdc& usb,
-                       control::ControlInputHub& inputs,
-                       telemetry::TelemetryHub& telemetry) noexcept
+                       data::ControlInputHub& inputs,
+                       data::TelemetryHub& telemetry) noexcept
         : usb_(usb)
         , inputs_(inputs)
         , telemetry_(telemetry) {

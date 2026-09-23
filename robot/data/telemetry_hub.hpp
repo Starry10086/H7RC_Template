@@ -9,7 +9,7 @@
 
 #include <array>
 
-namespace robot::telemetry{
+namespace robot::data{
     using device::ImuState;
     using device::MotorState;
     using device::LaserDistance;

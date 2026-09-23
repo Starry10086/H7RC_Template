@@ -437,9 +437,9 @@ ChassisVelCmd Topic
 
 底盘控制只发布轮端目标速度，不直接依赖 M3508。电机类型、总线和 Topic 的对应关系集中在 `Robot` 中完成。
 
-## RS01 / DM4310 命令数据流
+## RS01 / RS05 / DM4310 命令数据流
 
-RS01 和 DM4310 使用 MIT 命令，不经过底盘运动学和轮速 PID：
+RS01、RS05 和 DM4310 使用 MIT 命令，不经过底盘运动学和轮速 PID：
 
 ```text
 MotorCommand::Mit Topic
@@ -451,7 +451,7 @@ MotorCommand::Mit Topic
 
 `MotorTxScheduler` 只调度统一的发送任务，不了解具体电机协议。DJI 使用 `DjiGroupTx`，RS/DM 使用 `MitMotorTx`。
 
-命令过期、反馈过期或设备报告故障时，发送节点使用对应模式的零命令。RS01 和 DM4310 初始化采用“零命令 -> 使能 -> 零命令”的顺序。
+命令过期、反馈过期或设备报告故障时，发送节点使用对应模式的零命令。RS 电机初始化采用“零命令 -> 停止 -> 设置 `run_mode=0`（MIT） -> 使能”的顺序；这样电机即使上电时处于速度或位置模式，也会进入 MIT 运控模式。
 
 ## 主循环顺序
 

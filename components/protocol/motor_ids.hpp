@@ -12,10 +12,11 @@ namespace protocol{
         right_front = 1U,
         right_back = 2U,
         left_back = 3U,
-        dm4310 = 4U,
-        rs01 = 5U,
+        joint1 = 4U,
+        joint2 = 5U,
+        joint3 = 6U,
 
-        count = 6U
+        count = 7U
     };
 
     inline constexpr std::size_t motor_count = static_cast<std::size_t>(MotorSlot::count);

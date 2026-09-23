@@ -3,13 +3,13 @@
 #include "components/messaging/latest_value.hpp"
 #include "components/messaging/sample.hpp"
 #include "devices/motors/motor_command.hpp"
-#include "robot/chassis/chassis_types.hpp"
+#include "robot/mechanisms/chassis/chassis_types.hpp"
 #include "robot/motor/motor_slot.hpp"
 
 #include <array>
 #include <cstdint>
 
-namespace robot::control{
+namespace robot::data{
     using device::MotorCommand;
     using chassis::ChassisVelCmd;
     using motor::MotorSlot;

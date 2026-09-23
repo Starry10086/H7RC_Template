@@ -1,4 +1,4 @@
-#include "robot/chassis/chassis_controller.hpp"
+#include "robot/mechanisms/chassis/chassis_controller.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -82,7 +82,7 @@ bool ChassisController::calculateTargets(const ChassisVelCmd& command,
 
 void ChassisController::process(
     std::uint32_t now_ms,
-    const control::ControlInputSnapshot& input,
+    const data::ControlInputSnapshot& input,
     Wheels& wheels) noexcept {
 
     const bool missed_period =

@@ -1,6 +1,6 @@
-#include "robot/telemetry/telemetry_hub.hpp"
+#include "robot/data/telemetry_hub.hpp"
 
-namespace robot::telemetry{
+namespace robot::data{
     bool TelemetryHub::init() noexcept{
         for(auto& motor : motors_){
             if(!motor.init()){

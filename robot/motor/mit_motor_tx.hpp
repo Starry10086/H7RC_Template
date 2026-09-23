@@ -5,7 +5,7 @@
 
 #include <cstdint>
 
-namespace robot::motor_tx{
+namespace robot::motor{
 
 template<typename Driver>
 class MitMotorTx final{
@@ -16,7 +16,12 @@ public:
     , motor_(motor) {}
 
     void requestEnable() noexcept{
-        state_ = State::EnablePending;
+        if constexpr (requires(Driver& driver) { driver.makeSetMitModeFrame(); }) {
+            state_ = State::StopPending;
+        } 
+        else {
+            state_ = State::EnablePending;
+        }
     }
     void requestDisable() noexcept{
         state_ = State::DisablePending;
@@ -31,6 +36,27 @@ public:
                     return false;
                 }
                 state_ = State::Active;
+                return true;
+            break;
+            case State::StopPending:
+                if constexpr (requires(Driver& driver) { driver.makeSetMitModeFrame(); }) {
+                    if(!bus_.send(motor_.driver().makeDisableFrame())){
+                        return false;
+                    }
+                    state_ = State::ModePending;
+                } 
+                else {
+                    state_ = State::EnablePending;
+                }
+                return true;
+            break;
+            case State::ModePending:
+                if constexpr (requires(Driver& driver) { driver.makeSetMitModeFrame(); }) {
+                    if(!bus_.send(motor_.driver().makeSetMitModeFrame())){
+                        return false;
+                    }
+                }
+                state_ = State::EnablePending;
                 return true;
             break;
             case State::DisablePending:
@@ -53,6 +79,8 @@ public:
 private:
     enum class State : std::uint8_t{
         Disable,
+        StopPending,
+        ModePending,
         EnablePending,
         Active,
         DisablePending

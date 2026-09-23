@@ -37,4 +37,10 @@ compile_commands.json
 
 # 上位机联调工具的可执行文件
 /tools/host_link_demo/host_link_demo
-/tools/usb_link_test/
+# Keep the USB control console sources reviewable while ignoring its local build.
+!/tools/usb_link_test/
+/tools/usb_link_test/*
+!/tools/usb_link_test/Makefile
+!/tools/usb_link_test/README.md
+!/tools/usb_link_test/control_commands.hpp
+!/tools/usb_link_test/usb_link_test.cpp

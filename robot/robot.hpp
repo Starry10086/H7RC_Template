@@ -11,21 +11,23 @@
 #include "platform/stm32/i2c_bus.hpp"
 #include "platform/stm32/spi_bus.hpp"
 
-#include "robot/chassis/chassis_controller.hpp"
-#include "robot/control/control_input_hub.hpp"
+#include "robot/mechanisms/chassis/chassis_controller.hpp"
+#include "robot/mechanisms/arm/arm.hpp"
+#include "robot/data/control_input_hub.hpp"
 #include "robot/motor/motor.hpp"
-#include "robot/motor_tx/dji_group_tx.hpp"
-#include "robot/motor_tx/mit_motor_tx.hpp"
-#include "robot/motor_tx/motor_tx_scheduler.hpp"
-#include "robot/telemetry/telemetry_hub.hpp"
+#include "robot/motor/dji_group_tx.hpp"
+#include "robot/motor/mit_motor_tx.hpp"
+#include "robot/motor/motor_tx_scheduler.hpp"
+#include "robot/data/telemetry_hub.hpp"
+
 #include <cstddef>
 #include <stdint.h>
 
 namespace robot{
     using motor::Motor;
-    using motor_tx::DjiGroupTx;
-    using motor_tx::MitMotorTx;
-    using motor_tx::MotorTxScheduler;
+    using motor::DjiGroupTx;
+    using motor::MitMotorTx;
+    using motor::MotorTxScheduler;
     using device::Bmi088;
     using device::MTL1;
     using device::Stp23;
@@ -36,14 +38,16 @@ namespace robot{
     using platform::SpiBus;
     using platform::UartPort;
     using platform::I2cBus;
-    using telemetry::TelemetryHub;
-    using control::ControlInputHub;
-    using control::ControlInputSnapshot;
+    using data::TelemetryHub;
+    using data::ControlInputHub;
+    using data::ControlInputSnapshot;
     using chassis::ChassisController;
     using chassis::Wheels;
     using chassis::ChassisType;
     using chassis::ChassisConfig;
     using chassis::WheelPidConfig;
+    using arm::ArmController;
+    using arm::ArmMotors;
 class Robot final{
 public:
     Robot(CanBus& can1,
@@ -80,18 +84,20 @@ private:
     CanRouter can2_router_{};
     CanRouter can3_router_{};
 
-    Wheels chassis_wheels_;
-    Motor<device::RsMotor> rs01_;
-    Motor<device::DmMotor> dm4310_;
-
     Bmi088 bmi088_;
     MTL1 mtl1_;
     
+    Wheels chassis_wheels_;
+    ArmMotors arm_motors_;
+    
     ChassisController chassis_controller_;
+    ArmController arm_controller_;
 
+    // 电机发送调度器,发送CAN帧
     DjiGroupTx chassis_dji_tx_;
-    MitMotorTx<device::RsMotor> rs01_tx;
-    MitMotorTx<device::DmMotor> dm4310_tx_;
+    MitMotorTx<device::DmMotor> joint1_tx_; // 关节1 DM4310
+    MitMotorTx<device::RsMotor> joint2_tx_; // 关节2 RS01,ID为0x03
+    MitMotorTx<device::RsMotor> joint3_tx_; // 关节3 RS05,ID为0x01
     MotorTxScheduler<MotorTx_Scheduler_size> motor_tx_scheduler_;
 };
 
