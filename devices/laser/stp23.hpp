@@ -1,8 +1,6 @@
 #pragma once
 
-#include "components/messaging/sample.hpp"
-#include "devices/laser/laser_distance.hpp"
-#include "platform/stm32/uart_port.hpp"
+// 独立设备驱动：STP-23 激光测距传感器字节流解析器，仅依赖 C++20 标准库。
 
 #include <array>
 #include <cstddef>
@@ -10,110 +8,58 @@
 
 namespace device {
 
-struct Stp23Config {
-    std::size_t rx_budget_bytes{512U};
-    uint32_t offline_timeout_ms{100U};
-
-    // 0 表示只过滤 distance == 0 的无效点。
-    uint8_t minimum_intensity{0U};
-};
-
-struct Stp23Stats {
-    uint32_t rx_bytes{0U};
-    uint32_t valid_frames{0U};
-    uint32_t frames_without_measurement{0U};
-    uint32_t crc_errors{0U};
-    uint32_t parser_resets{0U};
-    uint32_t uart_discontinuities{0U};
-    uint32_t uart_dropped_bytes{0U};
-};
-
 class Stp23 final {
 public:
-    Stp23(
-        platform::UartPort& uart,
-        const Stp23Config& config = {}) noexcept
-        : uart_(uart)
-        , config_(config) {}
+    struct Config {
+        // 0 表示仅过滤 distance == 0 的无效点
+        uint8_t minimum_intensity{0U};
+    };
+
+    struct Data {
+        uint32_t distance_mm{0U};
+        uint32_t timestamp_ms{0U};
+        uint32_t sequence{0U};
+        bool valid{false};
+    };
+
+    struct Stats {
+        uint32_t rx_bytes{0U};
+        uint32_t valid_frames{0U};
+        uint32_t frames_without_measurement{0U};
+        uint32_t crc_errors{0U};
+        uint32_t parser_resets{0U};
+    };
+
+    Stp23() noexcept = default;
+
+    explicit Stp23(const Config& config) noexcept
+        : config_(config) {}
 
     Stp23(const Stp23&) = delete;
     Stp23& operator=(const Stp23&) = delete;
 
-    bool init() noexcept {
-        if (initialized_) {
-            return true;
-        }
-
-        if (config_.rx_budget_bytes == 0U ||
-            config_.offline_timeout_ms == 0U) {
-            return false;
-        }
-
-        resetParser(false);
-        stats_ = {};
-        last_uart_stats_ = uart_.stats();
-        last_frame_ms_ = 0U;
-        has_received_frame_ = false;
-        initialized_ = true;
-        return true;
-    }
-
-    // 由主循环调用。UartPort::process(now_ms) 应当先于本函数执行。
-    void process(uint32_t now_ms) noexcept {
-        if (!initialized_) {
+    void feed(const uint8_t* bytes, std::size_t size, uint32_t now_ms = 0U) noexcept {
+        if (bytes == nullptr || size == 0U) {
             return;
         }
-
-        checkUartContinuity();
-
-        std::array<uint8_t, read_chunk_size_> bytes{};
-        std::size_t remaining = config_.rx_budget_bytes;
-
-        while (remaining != 0U) {
-            const std::size_t request =
-                remaining < bytes.size() ? remaining : bytes.size();
-            const std::size_t received = uart_.read(bytes.data(), request);
-
-            if (received == 0U) {
-                break;
-            }
-
-            stats_.rx_bytes += static_cast<uint32_t>(received);
-            remaining -= received;
-
-            for (std::size_t i = 0U; i < received; ++i) {
-                consumeByte(bytes[i], now_ms);
-            }
+        stats_.rx_bytes += static_cast<uint32_t>(size);
+        for (std::size_t i = 0U; i < size; ++i) {
+            consumeByte(bytes[i], now_ms);
         }
     }
 
-    bool readState(messaging::Sample<LaserDistance>& sample) const noexcept {
-        if (!sample_valid_) {
-            return false;
-        }
-
-        sample = sample_;
-        return true;
+    void resetParser() noexcept {
+        frame_length_ = 0U;
+        ++stats_.parser_resets;
     }
 
-    bool initialized() const noexcept {
-        return initialized_;
+    bool online(uint32_t now_ms, uint32_t offline_timeout_ms = 100U) const noexcept {
+        return has_received_frame_ && ((now_ms - last_frame_ms_) <= offline_timeout_ms);
     }
 
-    bool online(uint32_t now_ms) const noexcept {
-        return initialized_ &&
-               has_received_frame_ &&
-               static_cast<uint32_t>(now_ms - last_frame_ms_) <=
-                   config_.offline_timeout_ms;
-    }
-
-    uint32_t lastFrameTimeMs() const noexcept {
-        return last_frame_ms_;
-    }
-
-    Stp23Stats stats() const noexcept {
-        return stats_;
-    }
+    const Data& data() const noexcept { return data_; }
+    const Stats& stats() const noexcept { return stats_; }
+    uint32_t lastFrameTimeMs() const noexcept { return last_frame_ms_; }
 
 private:
     static constexpr uint8_t header_ = 0x54U;
@@ -124,10 +70,8 @@ private:
     static constexpr std::size_t point_size_ = 3U;
     static constexpr std::size_t end_angle_offset_ = 42U;
     static constexpr std::size_t timestamp_offset_ = 44U;
-    static constexpr std::size_t read_chunk_size_ = 128U;
 
-    static_assert(
-        points_offset_ + point_count_ * point_size_ == end_angle_offset_);
+    static_assert(points_offset_ + point_count_ * point_size_ == end_angle_offset_);
     static_assert(timestamp_offset_ + 2U + 1U == frame_size_);
 
     inline static constexpr std::array<uint8_t, 256U> crc_table_{
@@ -165,21 +109,16 @@ private:
         0x06, 0x4b, 0x9c, 0xd1, 0x7f, 0x32, 0xe5, 0xa8
     };
 
-    static uint16_t readUint16Le(const uint8_t* data) noexcept {
-        return static_cast<uint16_t>(data[0]) |
-               static_cast<uint16_t>(
-                   static_cast<uint16_t>(data[1]) << 8U);
+    static uint16_t readUint16Le(const uint8_t* buf) noexcept {
+        return static_cast<uint16_t>(buf[0]) |
+               static_cast<uint16_t>(static_cast<uint16_t>(buf[1]) << 8U);
     }
 
-    static uint8_t calculateCrc8(
-        const uint8_t* data,
-        std::size_t size) noexcept {
+    static uint8_t calculateCrc8(const uint8_t* buf, std::size_t size) noexcept {
         uint8_t crc = 0U;
-
         for (std::size_t i = 0U; i < size; ++i) {
-            crc = crc_table_[crc ^ data[i]];
+            crc = crc_table_[crc ^ buf[i]];
         }
-
         return crc;
     }
 
@@ -202,15 +141,12 @@ private:
             return;
         }
 
-        frame_[frame_length_] = byte;
-        ++frame_length_;
-
+        frame_[frame_length_++] = byte;
         if (frame_length_ != frame_size_) {
             return;
         }
 
-        if (calculateCrc8(frame_.data(), frame_size_ - 1U) !=
-            frame_[frame_size_ - 1U]) {
+        if (calculateCrc8(frame_.data(), frame_size_ - 1U) != frame_[frame_size_ - 1U]) {
             ++stats_.crc_errors;
             recoverAfterInvalidFrame();
             return;
@@ -222,30 +158,27 @@ private:
 
     void publishFrame(uint32_t now_ms) noexcept {
         uint32_t distance_sum_mm = 0U;
-        uint32_t valid_point_count = 0U;
+        uint32_t valid_count = 0U;
 
-        for(std::size_t i = 0U; i < point_count_; ++i){
+        for (std::size_t i = 0U; i < point_count_; ++i) {
             const std::size_t offset = points_offset_ + i * point_size_;
             const uint16_t distance_mm = readUint16Le(&frame_[offset]);
             const uint8_t intensity = frame_[offset + 2U];
 
-            if(distance_mm == 0U || intensity < config_.minimum_intensity){
+            if (distance_mm == 0U || intensity < config_.minimum_intensity) {
                 continue;
             }
-
             distance_sum_mm += distance_mm;
-            ++valid_point_count;
+            ++valid_count;
         }
 
-        if(valid_point_count != 0U){
-            const uint32_t average_mm = (distance_sum_mm + valid_point_count / 2U) / valid_point_count;
-            sample_.value = LaserDistance{.distance_mm = average_mm};
-            sample_.timestamp_ms = now_ms;
-            sample_valid_ = true;
-            ++sample_.sequence;
+        if (valid_count != 0U) {
+            data_.distance_mm = (distance_sum_mm + valid_count / 2U) / valid_count;
+            data_.timestamp_ms = now_ms;
+            ++data_.sequence;
+            data_.valid = true;
             ++stats_.valid_frames;
-        }
-        else{
+        } else {
             ++stats_.frames_without_measurement;
         }
 
@@ -253,16 +186,11 @@ private:
         has_received_frame_ = true;
     }
 
-    // CRC 失败后在旧窗口里寻找下一个 0x54 0x2C，快速恢复帧同步。
     void recoverAfterInvalidFrame() noexcept {
-        for (std::size_t begin = 1U;
-             begin + 1U < frame_size_;
-             ++begin) {
-            if (frame_[begin] != header_ ||
-                frame_[begin + 1U] != version_length_) {
+        for (std::size_t begin = 1U; begin + 1U < frame_size_; ++begin) {
+            if (frame_[begin] != header_ || frame_[begin + 1U] != version_length_) {
                 continue;
             }
-
             const std::size_t remaining = frame_size_ - begin;
             for (std::size_t i = 0U; i < remaining; ++i) {
                 frame_[i] = frame_[begin + i];
@@ -279,51 +207,13 @@ private:
         }
     }
 
-    void checkUartContinuity() noexcept {
-        const platform::UartPortStats current = uart_.stats();
-
-        const uint32_t dropped_delta =
-            current.rx_dropped_bytes - last_uart_stats_.rx_dropped_bytes;
-
-        const bool receive_error =
-            current.framing_errors != last_uart_stats_.framing_errors ||
-            current.noise_errors != last_uart_stats_.noise_errors ||
-            current.overrun_errors != last_uart_stats_.overrun_errors ||
-            current.dma_errors != last_uart_stats_.dma_errors;
-
-        if (dropped_delta != 0U || receive_error) {
-            stats_.uart_dropped_bytes += dropped_delta;
-            ++stats_.uart_discontinuities;
-            resetParser(true);
-        }
-
-        last_uart_stats_ = current;
-    }
-
-    void resetParser(bool count_reset) noexcept {
-        frame_length_ = 0U;
-        if (count_reset) {
-            ++stats_.parser_resets;
-        }
-    }
-
-    platform::UartPort& uart_;
-    messaging::Sample<LaserDistance> sample_{};
-    bool sample_valid_{false};
-    Stp23Config config_{};
-
+    Config config_{};
+    Data data_{};
+    Stats stats_{};
     std::array<uint8_t, frame_size_> frame_{};
     std::size_t frame_length_{0U};
-
-    platform::UartPortStats last_uart_stats_{};
-    Stp23Stats stats_{};
-
     uint32_t last_frame_ms_{0U};
     bool has_received_frame_{false};
-    bool initialized_{false};
 };
-
-// 兼容旧代码；新代码建议使用符合工程命名风格的 Stp23。
-using STP_23 = Stp23;
 
 } // namespace device

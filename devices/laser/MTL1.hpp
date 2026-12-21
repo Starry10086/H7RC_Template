@@ -1,8 +1,6 @@
 #pragma once
 
-#include "components/messaging/sample.hpp"
-#include "devices/laser/laser_distance.hpp"
-#include "platform/stm32/uart_port.hpp"
+// 独立设备驱动：MTL1 激光测距传感器字节流解析器，仅依赖 C++20 标准库。
 
 #include <array>
 #include <cstddef>
@@ -10,143 +8,79 @@
 
 namespace device {
 
-struct MTL1Config {
-    // 每轮 process() 最多消费的 UART 字节数，避免设备数据淹没主循环。
-    std::size_t rx_budget_bytes{256U};
-    uint32_t offline_timeout_ms{100U};
-};
-
-struct MTL1Stats {
-    uint32_t rx_bytes{0U};
-    uint32_t distance_frames{0U};
-    uint32_t fault_frames{0U};
-    uint32_t checksum_errors{0U};
-    uint32_t unsupported_frames{0U};
-    uint32_t parser_resets{0U};
-    uint32_t uart_discontinuities{0U};
-    uint32_t uart_dropped_bytes{0U};
-};
-
 class MTL1 final {
 public:
-    MTL1(platform::UartPort& uart,
-        const MTL1Config& config = {}) noexcept
-        : uart_(uart)
-        , config_(config) {}
+    struct Data {
+        uint32_t distance_mm{0U};
+        uint32_t timestamp_ms{0U};
+        uint32_t sequence{0U};
+        bool valid{false};
+    };
 
+    struct Stats {
+        uint32_t rx_bytes{0U};
+        uint32_t distance_frames{0U};
+        uint32_t fault_frames{0U};
+        uint32_t checksum_errors{0U};
+        uint32_t unsupported_frames{0U};
+        uint32_t parser_resets{0U};
+    };
+
+    MTL1() = default;
     MTL1(const MTL1&) = delete;
     MTL1& operator=(const MTL1&) = delete;
 
-    bool init() noexcept {
-        if (initialized_) {
-            return true;
-        }
-
-        if (config_.rx_budget_bytes == 0U ||
-            config_.offline_timeout_ms == 0U) {
-            return false;
-        }
-
-        resetParser(false);
-        stats_ = {};
-        last_uart_stats_ = uart_.stats();
-        last_frame_ms_ = 0U;
-        has_received_frame_ = false;
-        initialized_ = true;
-        return true;
-    }
-
-    // 由主循环调用。UartPort::process(now_ms) 应当先于本函数执行。
-    void process(uint32_t now_ms) noexcept {
-        if (!initialized_) {
+    // 喂入任意长度的串口接收字节流
+    void feed(const uint8_t* bytes, std::size_t size, uint32_t now_ms = 0U) noexcept {
+        if (bytes == nullptr || size == 0U) {
             return;
         }
-
-        checkUartContinuity();
-
-        std::array<uint8_t, read_chunk_size_> bytes{};
-        std::size_t remaining = config_.rx_budget_bytes;
-
-        while (remaining != 0U) {
-            const std::size_t request =
-                remaining < bytes.size() ? remaining : bytes.size();
-            const std::size_t received = uart_.read(bytes.data(), request);
-
-            if (received == 0U) {
-                break;
-            }
-
-            stats_.rx_bytes += static_cast<uint32_t>(received);
-            remaining -= received;
-
-            for (std::size_t i = 0U; i < received; ++i) {
-                consumeByte(bytes[i], now_ms);
-            }
+        stats_.rx_bytes += static_cast<uint32_t>(size);
+        for (std::size_t i = 0U; i < size; ++i) {
+            consumeByte(bytes[i], now_ms);
         }
     }
 
-    bool initialized() const noexcept {
-        return initialized_;
+    // 外部检测到串口硬件错误或环形缓冲丢包时调用，丢弃未收完的半帧
+    void resetParser() noexcept {
+        frame_length_ = 0U;
+        ++stats_.parser_resets;
     }
 
-    bool online(uint32_t now_ms) const noexcept {
-        return initialized_ &&
-               has_received_frame_ &&
-               static_cast<uint32_t>(now_ms - last_frame_ms_) <=
-                   config_.offline_timeout_ms;
-    }
-    bool readState(messaging::Sample<LaserDistance>& sample) const noexcept {
-        if (!sample_valid_) {
-            return false;
-        }
-
-        sample = sample_;
-        return true;
+    bool online(uint32_t now_ms, uint32_t offline_timeout_ms = 100U) const noexcept {
+        return has_received_frame_ && ((now_ms - last_frame_ms_) <= offline_timeout_ms);
     }
 
-    uint32_t lastFrameTimeMs() const noexcept {
-        return last_frame_ms_;
-    }
-
-    MTL1Stats stats() const noexcept {
-        return stats_;
-    }
+    const Data& data() const noexcept { return data_; }
+    const Stats& stats() const noexcept { return stats_; }
+    uint32_t lastFrameTimeMs() const noexcept { return last_frame_ms_; }
 
 private:
     static constexpr uint8_t header_0_ = 0xB4U;
     static constexpr uint8_t header_1_ = 0x69U;
     static constexpr std::size_t frame_size_ = 8U;
-    static constexpr std::size_t read_chunk_size_ = 64U;
 
-    static constexpr bool isDistanceFunction(uint8_t function) noexcept {
-        return function == 0x02U ||
-               function == 0x03U ||
-               function == 0x04U;
+    static constexpr bool isDistanceFunction(uint8_t fn) noexcept {
+        return fn == 0x02U || fn == 0x03U || fn == 0x04U;
     }
 
-    static constexpr bool isFaultFunction(uint8_t function) noexcept {
-        return function == 0x82U ||
-               function == 0x83U ||
-               function == 0x84U;
+    static constexpr bool isFaultFunction(uint8_t fn) noexcept {
+        return fn == 0x82U || fn == 0x83U || fn == 0x84U;
     }
 
-    static uint8_t calculateBcc(
-        const uint8_t* data,
-        std::size_t size) noexcept {
+    static uint8_t calculateBcc(const uint8_t* buf, std::size_t size) noexcept {
         uint8_t result = 0U;
-
         for (std::size_t i = 0U; i < size; ++i) {
-            result ^= data[i];
+            result ^= buf[i];
         }
-
         return result;
     }
 
-    static uint32_t readUint32Be(const uint8_t* data) noexcept {
-        return (static_cast<uint32_t>(data[0]) << 24U) |
-               (static_cast<uint32_t>(data[1]) << 16U) |
-               (static_cast<uint32_t>(data[2]) << 8U) |
-               static_cast<uint32_t>(data[3]);
+    static uint32_t readUint32Be(const uint8_t* buf) noexcept {
+        return (static_cast<uint32_t>(buf[0]) << 24U) |
+               (static_cast<uint32_t>(buf[1]) << 16U) |
+               (static_cast<uint32_t>(buf[2]) << 8U) |
+               static_cast<uint32_t>(buf[3]);
     }
 
     void consumeByte(uint8_t byte, uint32_t now_ms) noexcept {
@@ -168,15 +102,12 @@ private:
             return;
         }
 
-        frame_[frame_length_] = byte;
-        ++frame_length_;
-
+        frame_[frame_length_++] = byte;
         if (frame_length_ != frame_size_) {
             return;
         }
 
-        if (calculateBcc(frame_.data(), frame_size_ - 1U) !=
-            frame_[frame_size_ - 1U]) {
+        if (calculateBcc(frame_.data(), frame_size_ - 1U) != frame_[frame_size_ - 1U]) {
             ++stats_.checksum_errors;
             recoverAfterInvalidFrame();
             return;
@@ -187,16 +118,16 @@ private:
     }
 
     void handleFrame(uint32_t now_ms) noexcept {
-        const uint8_t function = frame_[2];
+        const uint8_t fn = frame_[2];
         const uint32_t value = readUint32Be(&frame_[3]);
 
-        if (isDistanceFunction(function)) {
-            sample_.value = LaserDistance{.distance_mm = value};
-            sample_.timestamp_ms = now_ms;
-            sample_valid_ = true;
-            ++sample_.sequence;
+        if (isDistanceFunction(fn)) {
+            data_.distance_mm = value;
+            data_.timestamp_ms = now_ms;
+            ++data_.sequence;
+            data_.valid = true;
             ++stats_.distance_frames;
-        } else if (isFaultFunction(function)) {
+        } else if (isFaultFunction(fn)) {
             ++stats_.fault_frames;
         } else {
             ++stats_.unsupported_frames;
@@ -207,16 +138,11 @@ private:
         has_received_frame_ = true;
     }
 
-    // BCC 失败时保留当前窗口中可能出现的新帧头，避免再丢一整帧。
     void recoverAfterInvalidFrame() noexcept {
-        for (std::size_t begin = 1U;
-             begin + 1U < frame_size_;
-             ++begin) {
-            if (frame_[begin] != header_0_ ||
-                frame_[begin + 1U] != header_1_) {
+        for (std::size_t begin = 1U; begin + 1U < frame_size_; ++begin) {
+            if (frame_[begin] != header_0_ || frame_[begin + 1U] != header_1_) {
                 continue;
             }
-
             const std::size_t remaining = frame_size_ - begin;
             for (std::size_t i = 0U; i < remaining; ++i) {
                 frame_[i] = frame_[begin + i];
@@ -233,48 +159,12 @@ private:
         }
     }
 
-    void checkUartContinuity() noexcept {
-        const platform::UartPortStats current = uart_.stats();
-
-        const uint32_t dropped_delta =
-            current.rx_dropped_bytes - last_uart_stats_.rx_dropped_bytes;
-
-        const bool receive_error =
-            current.framing_errors != last_uart_stats_.framing_errors ||
-            current.noise_errors != last_uart_stats_.noise_errors ||
-            current.overrun_errors != last_uart_stats_.overrun_errors ||
-            current.dma_errors != last_uart_stats_.dma_errors;
-
-        if (dropped_delta != 0U || receive_error) {
-            stats_.uart_dropped_bytes += dropped_delta;
-            ++stats_.uart_discontinuities;
-            resetParser(true);
-        }
-
-        last_uart_stats_ = current;
-    }
-
-    void resetParser(bool count_reset) noexcept {
-        frame_length_ = 0U;
-        if (count_reset) {
-            ++stats_.parser_resets;
-        }
-    }
-
-    platform::UartPort& uart_;
-    messaging::Sample<LaserDistance> sample_{};
-    bool sample_valid_{false};
-    MTL1Config config_{};
-
+    Data data_{};
+    Stats stats_{};
     std::array<uint8_t, frame_size_> frame_{};
     std::size_t frame_length_{0U};
-
-    platform::UartPortStats last_uart_stats_{};
-    MTL1Stats stats_{};
-
     uint32_t last_frame_ms_{0U};
     bool has_received_frame_{false};
-    bool initialized_{false};
 };
 
 } // namespace device

@@ -1,85 +1,71 @@
 #pragma once
 
-#include "platform/stm32/can_bus.hpp"
-#include "platform/stm32/spi_bus.hpp"
-#include "platform/stm32/i2c_bus.hpp"
-#include "platform/stm32/uart_port.hpp"
-#include "platform/stm32/usb_cdc.hpp"
-#include "robot/link/host_link.hpp"
-#include "robot/data/control_input_hub.hpp"
-#include "robot/data/telemetry_hub.hpp"
-#include "robot/robot.hpp"
-#include "spi.h"
-#include "i2c.h"
-#include "usart.h"
-#include "dma_storage.hpp"
+#include "app/board.hpp"
+#include "app/chassis.hpp"
+#include "app/data_hub.hpp"
+#include "app/motor_adapter.hpp"
 
-#include <cstdint>
-#include <cstddef>
+#include "devices/imu/bmi088.hpp"
+#include "devices/laser/mtl1.hpp"
+#include "devices/motors/dm_motor.hpp"
+#include "devices/motors/rs_motor.hpp"
+
 #include <atomic>
+#include <cstdint>
 
 namespace app {
-
-namespace{
-    inline constexpr platform::UartPortConfig rx_only_uart{
-        .enable_rx = true,
-        .enable_tx = false
-    };
-}
 
 class App final {
 public:
     App() noexcept;
-
     App(const App&) = delete;
     App& operator=(const App&) = delete;
 
+    // 调度器启动前初始化：外设对象、CAN 订阅路由、电机使能请求
     bool init() noexcept;
-    void controlTick(std::uint32_t now_ms) noexcept;
-    void sensorStep(std::uint32_t now_ms, std::uint32_t events) noexcept;
-    void linkStep(std::uint32_t now_ms, std::uint32_t events) noexcept;
+
+    // 调度器启动后在 SensorTask 中调用：使用信号量与 vTaskDelay 初始化 SPI 传感器
+    void initSensors() noexcept;
+
+    // 4 个 RTOS 任务的业务步进函数
+    void controlTick(uint32_t now_ms) noexcept;
+    void sensorStep(uint32_t now_ms) noexcept;
+    void linkStep(uint32_t now_ms) noexcept;
     void diagnosticsStep() noexcept;
 
-    robot::data::ControlInputHub& controlInputs() noexcept { return control_inputs_; }
-    robot::data::TelemetryHub& telemetry() noexcept { return telemetry_; }
-
-    // ================================ 中断桥接 ================================
-    void onFdcanRxFifo0Interrupt(FDCAN_HandleTypeDef& handle) noexcept;
-    void onSpiTxRxCompleteInterrupt(SPI_HandleTypeDef& handle) noexcept;
-    void onSpiErrorInterrupt(SPI_HandleTypeDef& handle) noexcept;
-    void onSpiAbortCompleteInterrupt(SPI_HandleTypeDef& handle) noexcept;
-    void onI2cTransferCompleteInterrupt(I2C_HandleTypeDef& handle) noexcept;
-    void onI2cErrorInterrupt(I2C_HandleTypeDef& handle) noexcept;
-    void onI2cAbortCompleteInterrupt(I2C_HandleTypeDef& handle) noexcept;
-    void onUartRxEventInterrupt(UART_HandleTypeDef& handle, uint16_t dma_position) noexcept;
-    void onUartTxCompleteInterrupt(UART_HandleTypeDef& handle) noexcept;
-    void onUartErrorInterrupt(UART_HandleTypeDef& handle, uint32_t hal_error) noexcept;
-    void onUartTxAbortCompleteInterrupt(UART_HandleTypeDef& handle) noexcept;
-    void onUsbCdcConfigFromIsr() noexcept;
-    void onUsbCdcDeconfigFromIsr() noexcept;
-    void onUsbCdcControlLineStateFromIsr(uint16_t state) noexcept;
-    std::size_t onUsbCdcReceiveFromIsr(uint8_t* data, std::size_t size) noexcept;
-    void onUsbCdcTransmitCompleteFromIsr() noexcept;
+    DataHub& dataHub() noexcept { return data_hub_; }
+    const DataHub& dataHub() const noexcept { return data_hub_; }
 
 private:
-    platform::CanBus can1_{hfdcan1};
-    platform::CanBus can2_{hfdcan2};
-    platform::CanBus can3_{hfdcan3};
-    platform::SpiBus spi2_{hspi2};
-    platform::I2cBus i2c2_{hi2c2};
-    platform::UartPort uart10_{huart10, app::dma_storage::uart10, rx_only_uart};
-    platform::UsbCdc usb_cdc_{};
+    void applyArmCommands(const ControlInputSnapshot& input) noexcept;
+    void publishMotorTelemetry() noexcept;
+    void drainLaserUart(uint32_t now_ms) noexcept;
 
-    robot::data::ControlInputHub control_inputs_{};
-    robot::data::TelemetryHub telemetry_{};
+    Board& board_;
+    DataHub data_hub_{};
 
-    robot::Robot robot_;
-    robot::link::HostLink host_link_;
+    // 传感器（0 耦合驱动实例）
+    device::Bmi088 bmi088_;
+    device::MTL1 mtl1_{};
+
+    // 底盘与机械臂电机节点
+    ChassisController::Wheels chassis_wheels_;
+    MotorNode<device::DmMotor> joint1_; // DM4310 (CAN2, cmd 0x01, fb 0x11)
+    MotorNode<device::RsMotor> joint2_; // RS01   (CAN2, ID 0x03)
+    MotorNode<device::RsMotor> joint3_; // RS05   (CAN2, ID 0x01)
+
+    ChassisController chassis_;
+
+    // CAN 发送节点（直接调用，无多余调度器间接层）
+    DjiGroupTx chassis_tx_;
+    MitMotorTx<device::DmMotor> joint1_tx_;
+    MitMotorTx<device::RsMotor> joint2_tx_;
+    MitMotorTx<device::RsMotor> joint3_tx_;
 
     bool initialized_{false};
-    std::atomic<std::uint32_t> motor_tx_failed_ticks_{0U};
+    std::atomic<uint32_t> motor_tx_failed_ticks_{0U};
 };
 
- App& instance() noexcept;
+App& instance() noexcept;
 
 } // namespace app

@@ -1,3 +1,7 @@
+CompileFlags:
+  Remove: [-Werror]
+
+---
 If:
   PathMatch: .*\.hpp$
 CompileFlags:

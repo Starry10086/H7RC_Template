@@ -1,493 +1,201 @@
-#include "devices/imu/bmi088.hpp"
-#include "devices/imu/bmi088_registers.hpp"
-#include "platform/stm32/spi_bus.hpp"
-#include <cstdint>
+#include "bmi088.hpp"
+
 #include <array>
+#include <cstring>
 
-namespace device{
+namespace device {
 
-namespace{
-    enum class ConfigTarget : uint8_t{
-        Accel,
-        Gyro
-    };
+namespace {
 
-    struct ConfigItem{
-        ConfigTarget target;
-        uint8_t address;
-        uint8_t value;
-        uint32_t wait_ms;
-    };
+constexpr uint8_t kReadBit = 0x80U;
+constexpr uint8_t kWriteMask = 0x7FU;
 
-    constexpr std::array<ConfigItem, 6U> config_items{
-        ConfigItem{ConfigTarget::Accel, 
-                       bmi088_register::accel_power_conf_reg, 
-                       bmi088_register::accel_power_active, 
-                       5U},
-        ConfigItem{ConfigTarget::Accel,
-                        bmi088_register::accel_power_ctrl_reg,
-                        bmi088_register::accel_measurement_enable,
-                        5U},
-        ConfigItem{ConfigTarget::Accel,
-                        bmi088_register::accel_conf_reg,
-                        bmi088_register::accel_normal_200_hz,
-                        0U}, 
-        ConfigItem{ConfigTarget::Accel,
-                        bmi088_register::accel_range_reg,
-                        bmi088_register::accel_range_6g,
-                        0U},
-        ConfigItem{ConfigTarget::Gyro,
-                        bmi088_register::gyro_range_reg,
-                        bmi088_register::gyro_range_2000_dps,
-                        0U},
-        ConfigItem{ConfigTarget::Gyro,
-                        bmi088_register::gyro_bandwidth_reg,
-                        bmi088_register::gyro_200_hz_23_hz,
-                        0U}
-    };
+constexpr uint8_t kAccelChipIdReg = 0x00U;
+constexpr uint8_t kGyroChipIdReg = 0x00U;
+constexpr uint8_t kExpectedAccelId = 0x1EU;
+constexpr uint8_t kExpectedGyroId = 0x0FU;
 
-    constexpr float standard_gravity_m_s2 = 9.80665F;
+constexpr uint8_t kAccelXyzReg = 0x12U;
+constexpr uint8_t kGyroXyzReg = 0x02U;
 
-    // BMI088 加速度计 ±6g：5460 LSB/g
-    constexpr float accel_m_s2_per_lsb = standard_gravity_m_s2 / 5460.0F;
+constexpr uint8_t kAccelConfReg = 0x40U;
+constexpr uint8_t kAccelRangeReg = 0x41U;
+constexpr uint8_t kAccelPowerConfReg = 0x7CU;
+constexpr uint8_t kAccelPowerCtrlReg = 0x7DU;
 
-    // BMI088 陀螺仪 ±2000 deg/s：16.384 LSB/(deg/s)
-    constexpr float gyro_rad_s_per_lsb = 0.017453292519943F / 16.384F;
+constexpr uint8_t kGyroRangeReg = 0x0FU;
+constexpr uint8_t kGyroBandwidthReg = 0x10U;
+
+// 200 Hz, ±6g, ±2000 deg/s
+constexpr uint8_t kAccelNormal200Hz = 0xA9U;
+constexpr uint8_t kAccelRange6g = 0x01U;
+constexpr uint8_t kAccelPowerActive = 0x00U;
+constexpr uint8_t kAccelMeasureEnable = 0x04U;
+constexpr uint8_t kGyroRange2000Dps = 0x00U;
+constexpr uint8_t kGyro200Hz23Hz = 0x04U;
+
+constexpr float kAccelScale = 9.80665f / 5460.0f;           // ±6g -> m/s^2
+constexpr float kGyroScale = 0.017453292519943f / 16.384f;  // ±2000 dps -> rad/s
+
+struct RegWriteItem {
+    bool is_gyro;
+    uint8_t reg;
+    uint8_t val;
+    bool need_power_delay;
+};
+
+constexpr std::array<RegWriteItem, 6U> kInitSequence{
+    RegWriteItem{false, kAccelPowerConfReg, kAccelPowerActive, true},
+    RegWriteItem{false, kAccelPowerCtrlReg, kAccelMeasureEnable, true},
+    RegWriteItem{false, kAccelConfReg, kAccelNormal200Hz, false},
+    RegWriteItem{false, kAccelRangeReg, kAccelRange6g, false},
+    RegWriteItem{true, kGyroRangeReg, kGyroRange2000Dps, false},
+    RegWriteItem{true, kGyroBandwidthReg, kGyro200Hz23Hz, false},
+};
+
+} // namespace
+
+Bmi088::Bmi088(const IoOps& io,
+               uint8_t* tx_buf,
+               uint8_t* rx_buf,
+               const Config& config) noexcept
+    : io_(io)
+    , tx_(tx_buf)
+    , rx_(rx_buf)
+    , config_(config) {}
+
+bool Bmi088::init() noexcept {
+    ready_ = false;
+    fault_ = Bmi088Fault::None;
+
+    if (io_.transfer == nullptr || io_.delayMs == nullptr ||
+        tx_ == nullptr || rx_ == nullptr) {
+        return fail(Bmi088Fault::InvalidConfig);
+    }
+
+    if (config_.boot_wait_ms > 0U) {
+        io_.delayMs(io_.ctx, config_.boot_wait_ms);
+    }
+
+    // 第一次加速度计 SPI 读取用于将其从默认 I2C 模式切换至 SPI 模式
+    if (!readAccel(kAccelChipIdReg, 1U)) {
+        return fail(Bmi088Fault::TransferFailed);
+    }
+    if (!readAccel(kAccelChipIdReg, 1U)) {
+        return fail(Bmi088Fault::TransferFailed);
+    }
+    accel_chip_id_ = rx_[2];
+    if (accel_chip_id_ != kExpectedAccelId) {
+        return fail(Bmi088Fault::BadAccelId);
+    }
+
+    if (!readGyro(kGyroChipIdReg, 1U)) {
+        return fail(Bmi088Fault::TransferFailed);
+    }
+    gyro_chip_id_ = rx_[1];
+    if (gyro_chip_id_ != kExpectedGyroId) {
+        return fail(Bmi088Fault::BadGyroId);
+    }
+
+    for (const auto& item : kInitSequence) {
+        const bool ok = item.is_gyro
+            ? writeGyro(item.reg, item.val)
+            : writeAccel(item.reg, item.val);
+        if (!ok) {
+            return fail(Bmi088Fault::TransferFailed);
+        }
+        if (item.need_power_delay && config_.power_change_wait_ms > 0U) {
+            io_.delayMs(io_.ctx, config_.power_change_wait_ms);
+        }
+    }
+
+    ready_ = true;
+    return true;
 }
-Bmi088::Bmi088(platform::SpiBus& spi_bus,
-               const Bmi088Config& config,
-               Bmi088DmaStorage& dma_storage) noexcept
-    : config_(config)
-    , accel_device_(spi_bus, config.accel_chip_select)
-    , gyro_device_(spi_bus, config.gyro_chip_select)
-    , dma_storage_(dma_storage){}
 
-    bool Bmi088::init() noexcept{
-        if(inited_)
-            return true;
-
-        if (!config_.accel_chip_select.valid() ||
-            !config_.gyro_chip_select.valid() ||
-            config_.transfer_timeout_ms == 0U ||
-            config_.sample_period_ms == 0U) {
-            fail(Bmi088Fault::InvalidConfig);
-            return false;
-        }
-
-        accel_device_.chipSelect().setActive(false);
-        gyro_device_.chipSelect().setActive(false);
-
-        transfer_.reset();
-
-        fault_ = Bmi088Fault::None;
-        last_transfer_error_ =
-            platform::TransferError::None;
-
-        accel_chip_id_ = 0U;
-        gyro_chip_id_ = 0U;
-        config_step_ = 0U;
-        sample_count_ = 0U;
-        next_sample_ms_ = 0U;
-        deadline_ms_ = 0U;
-        inited_ = false;
-        state_ = Bmi088State::BootStart;
-
-        return true;
+bool Bmi088::sample(uint32_t now_ms) noexcept {
+    if (!ready_) {
+        return false;
     }
 
-
-    void Bmi088::process(uint32_t now_ms) noexcept {
-        switch (state_) {
-            case Bmi088State::Uninit:
-            case Bmi088State::Fault:
-                return;
-
-            case Bmi088State::BootStart:
-                accel_device_.chipSelect().setActive(false);
-                gyro_device_.chipSelect().setActive(false);
-
-                deadline_ms_ =
-                    now_ms + config_.boot_wait_ms;
-
-                state_ = Bmi088State::BootWait;
-                return;
-
-            case Bmi088State::BootWait:
-                if (!deadlineReached(now_ms, deadline_ms_)) {
-                    return;
-                }
-
-                state_ = Bmi088State::AccelSwitchReq;
-                return;
-
-            case Bmi088State::AccelSwitchReq:
-                /*
-                * 加速度计上电默认是 I2C 模式。
-                * 第一次 SPI 访问用于切换到 SPI 模式。
-                */
-                if (submitAccelRead(
-                        bmi088_register::accel_chip_id_reg,
-                        1U)) {
-                    state_ = Bmi088State::AccelSwitchWait;
-                    return;
-                }
-
-                if (transfer_.state == platform::TransferState::Failed) {
-                    (void)consumeCompletedTransfer();
-                    fail(Bmi088Fault::TransferFailed);
-                }
-                return;
-
-            case Bmi088State::AccelSwitchWait:
-                if (!platform::isTransferTerminal(
-                        transfer_.state)) {
-                    return;
-                }
-
-                if (!consumeCompletedTransfer()) {
-                    fail(Bmi088Fault::TransferFailed);
-                    return;
-                }
-
-                state_ = Bmi088State::AccelIdReq;
-                return;
-
-            case Bmi088State::AccelIdReq:
-                if (submitAccelRead(
-                        bmi088_register::accel_chip_id_reg,
-                        1U)) {
-                    state_ = Bmi088State::AccelIdWait;
-                    return;
-                }
-
-                if (transfer_.state == platform::TransferState::Failed) {
-                    (void)consumeCompletedTransfer();
-                    fail(Bmi088Fault::TransferFailed);
-                }
-                return;
-
-            case Bmi088State::AccelIdWait:
-                if (!platform::isTransferTerminal(
-                        transfer_.state)) {
-                    return;
-                }
-
-                if (!consumeCompletedTransfer()) {
-                    fail(Bmi088Fault::TransferFailed);
-                    return;
-                }
-
-                accel_chip_id_ = dma_storage_.rx[2];
-
-                if (accel_chip_id_ !=
-                    bmi088_register::expected_accel_chip_id) {
-                    fail(Bmi088Fault::BadAccelId);
-                    return;
-                }
-
-                state_ = Bmi088State::GyroIdReq;
-                return;
-
-            case Bmi088State::GyroIdReq:
-                if (submitGyroRead(
-                        bmi088_register::gyro_chip_id_reg,
-                        1U)) {
-                    state_ = Bmi088State::GyroIdWait;
-                    return;
-                }
-
-                if (transfer_.state == platform::TransferState::Failed) {
-                    (void)consumeCompletedTransfer();
-                    fail(Bmi088Fault::TransferFailed);
-                }
-                return;
-
-            case Bmi088State::GyroIdWait:
-                if (!platform::isTransferTerminal(
-                        transfer_.state)) {
-                    return;
-                }
-
-                if (!consumeCompletedTransfer()) {
-                    fail(Bmi088Fault::TransferFailed);
-                    return;
-                }
-
-                gyro_chip_id_ = dma_storage_.rx[1];
-
-                if (gyro_chip_id_ !=
-                    bmi088_register::expected_gyro_chip_id) {
-                    fail(Bmi088Fault::BadGyroId);
-                    return;
-                }
-
-                config_step_ = 0U;
-                state_ = Bmi088State::ConfigReq;
-                return;
-
-            case Bmi088State::ConfigReq: {
-                if (config_step_ >= config_items.size()) {
-                    inited_ = true;
-                    next_sample_ms_ = now_ms;
-                    state_ = Bmi088State::Ready;
-                    return;
-                }
-
-                const ConfigItem& item =
-                    config_items[config_step_];
-
-                bool submitted = false;
-
-                if (item.target == ConfigTarget::Accel) {
-                    submitted = submitAccelWrite(
-                        item.address,
-                        item.value);
-                } else {
-                    submitted = submitGyroWrite(
-                        item.address,
-                        item.value);
-                }
-
-                if (submitted) {
-                    state_ = Bmi088State::ConfigWait;
-                    return;
-                }
-
-                if (transfer_.state == platform::TransferState::Failed) {
-                    (void)consumeCompletedTransfer();
-                    fail(Bmi088Fault::TransferFailed);
-                }
-
-                return;
-            }
-
-            case Bmi088State::ConfigWait:
-                if (!platform::isTransferTerminal(
-                        transfer_.state)) {
-                    return;
-                }
-
-                if (!consumeCompletedTransfer()) {
-                    fail(Bmi088Fault::TransferFailed);
-                    return;
-                }
-
-                deadline_ms_ =
-                    now_ms +
-                    config_items[config_step_].wait_ms;
-
-                ++config_step_;
-
-                if (config_items[config_step_ - 1U].wait_ms != 0U) {
-                    state_ = Bmi088State::ConfigDelay;
-                } else {
-                    state_ = Bmi088State::ConfigReq;
-                }
-
-                return;
-
-            case Bmi088State::ConfigDelay:
-                if (deadlineReached(now_ms, deadline_ms_)) {
-                    state_ = Bmi088State::ConfigReq;
-                }
-                return;
-
-            case Bmi088State::Ready:
-                if (!deadlineReached(now_ms, next_sample_ms_)) {
-                    return;
-                }
-
-                if (submitAccelRead(
-                        bmi088_register::accel_xyz_reg,
-                        6U)) {
-                    state_ = Bmi088State::AccelDataWait;
-                    return;
-                }
-
-                if (transfer_.state == platform::TransferState::Failed) {
-                    (void)consumeCompletedTransfer();
-                    fail(Bmi088Fault::TransferFailed);
-                }
-                return;
-
-            case Bmi088State::AccelDataWait:
-                if (!platform::isTransferTerminal(
-                        transfer_.state)) {
-                    return;
-                }
-
-                if (!consumeCompletedTransfer()) {
-                    fail(Bmi088Fault::TransferFailed);
-                    return;
-                }
-
-                parseAccel();
-
-                /*
-                * 加速度计完成后，立即读取陀螺仪。
-                * 如果队列暂时满，则放弃本次采样，
-                * 下一周期重新开始。
-                */
-                if (submitGyroRead(
-                        bmi088_register::gyro_xyz_reg,
-                        6U)) {
-                    state_ = Bmi088State::GyroDataWait;
-                } else if (transfer_.state ==
-                        platform::TransferState::Failed) {
-                    (void)consumeCompletedTransfer();
-                    fail(Bmi088Fault::TransferFailed);
-                } else {
-                    next_sample_ms_ = now_ms;
-                    state_ = Bmi088State::Ready;
-                }
-
-                return;
-
-            case Bmi088State::GyroDataWait:
-                if (!platform::isTransferTerminal(
-                        transfer_.state)) {
-                    return;
-                }
-
-                if (!consumeCompletedTransfer()) {
-                    fail(Bmi088Fault::TransferFailed);
-                    return;
-                }
-
-                parseGyro();
-                publishState(now_ms);
-
-                ++sample_count_;
-                next_sample_ms_ =
-                    now_ms + config_.sample_period_ms;
-
-                state_ = Bmi088State::Ready;
-                return;
-        }
+    // 加速度计读帧：reg + dummy + 6B 数据（有效数据位于 rx_[2..7]）
+    if (!readAccel(kAccelXyzReg, 6U)) {
+        return fail(Bmi088Fault::TransferFailed);
     }
+    const float ax = static_cast<float>(readInt16Le(&rx_[2])) * kAccelScale;
+    const float ay = static_cast<float>(readInt16Le(&rx_[4])) * kAccelScale;
+    const float az = static_cast<float>(readInt16Le(&rx_[6])) * kAccelScale;
 
-    bool Bmi088::readState(messaging::Sample<ImuState>& sample) const noexcept{
-        if(!sample_valid_){
-            return false;
-        }
-
-        sample = sample_;
-        return true;
+    // 陀螺仪读帧：reg + 6B 数据（有效数据位于 rx_[1..6]）
+    if (!readGyro(kGyroXyzReg, 6U)) {
+        return fail(Bmi088Fault::TransferFailed);
     }
+    const float gx = static_cast<float>(readInt16Le(&rx_[1])) * kGyroScale;
+    const float gy = static_cast<float>(readInt16Le(&rx_[3])) * kGyroScale;
+    const float gz = static_cast<float>(readInt16Le(&rx_[5])) * kGyroScale;
 
-    bool Bmi088::consumeCompletedTransfer() noexcept{
-        last_transfer_error_ = transfer_.error;
-
-        const bool success = transfer_.state == platform::TransferState::Completed;
-
-        transfer_.reset();
-
-        return success;
-    }
-
-    int16_t Bmi088::readInt16Le(const uint8_t* data) noexcept{
-        const uint16_t raw = static_cast<uint16_t>(data[0]) | (static_cast<uint16_t>(data[1]) << 8U);
-
-        if(raw >= 0x8000U){
-            return static_cast<int16_t>(static_cast<int32_t>(raw) - 0x10000);
-        }
-
-        return static_cast<int16_t>(raw);
-    }
-
-    void Bmi088::parseAccel() noexcept {
-        const int16_t raw_x = readInt16Le(&dma_storage_.rx[2]);
-        const int16_t raw_y = readInt16Le(&dma_storage_.rx[4]);
-        const int16_t raw_z = readInt16Le(&dma_storage_.rx[6]);
-
-        imu_state_.accel_m_s2[0] = static_cast<float>(raw_x) * (9.80665F / 5460.0F);
-        imu_state_.accel_m_s2[1] = static_cast<float>(raw_y) * (9.80665F / 5460.0F);
-        imu_state_.accel_m_s2[2] = static_cast<float>(raw_z) * (9.80665F / 5460.0F);
-    }
-
-    void Bmi088::parseGyro() noexcept {
-        const int16_t raw_x = readInt16Le(&dma_storage_.rx[1]);
-        const int16_t raw_y = readInt16Le(&dma_storage_.rx[3]);
-        const int16_t raw_z = readInt16Le(&dma_storage_.rx[5]);
-
-        constexpr float deg_to_rad = 0.017453292519943F;
-
-        const float scale = deg_to_rad / 16.384F;
-
-        imu_state_.gyro_rad_s[0] = static_cast<float>(raw_x) * scale;
-        imu_state_.gyro_rad_s[1] = static_cast<float>(raw_y) * scale;
-        imu_state_.gyro_rad_s[2] = static_cast<float>(raw_z) * scale;
-    }
-
-    void Bmi088::publishState(uint32_t now_ms) noexcept{
-        imu_state_.fault_code = 0U;
-
-        sample_.value = imu_state_;
-        sample_.timestamp_ms = now_ms;
-        ++sample_.sequence;
-        sample_valid_ = true;
-    }
-
-    void Bmi088::fail(Bmi088Fault fault) noexcept{
-        fault_ = fault;
-        inited_ = false;
-        state_ = Bmi088State::Fault;
-
-        accel_device_.chipSelect().setActive(false);
-        gyro_device_.chipSelect().setActive(false);
-    }
-
-    bool Bmi088::deadlineReached(uint32_t now_ms, uint32_t deadline_ms) noexcept{
-        return static_cast<int32_t>(now_ms - deadline_ms) >= 0;
-    }
-
-    bool Bmi088::submitAccelRead(uint8_t address, uint8_t data_size) noexcept{
-        const uint16_t transfer_size = static_cast<uint16_t>(data_size + 2U);
-
-        if(data_size == 0U || transfer_size > dma_storage_.tx.size()){
-            return false;
-        }
-
-        dma_storage_.tx.fill(bmi088_register::dummy_byte);
-        dma_storage_.rx.fill(0U);
-
-        dma_storage_.tx[0] = bmi088_register::makeReadAddress(address);
-        return accel_device_.submit(transfer_, dma_storage_.tx.data(), dma_storage_.rx.data(), transfer_size, config_.transfer_timeout_ms);
-    }
-
-    bool Bmi088::submitGyroRead(uint8_t address, uint8_t data_size) noexcept{
-        const uint16_t transfer_size = static_cast<uint16_t>(data_size + 1U);
-
-        if(data_size == 0U || transfer_size > dma_storage_.tx.size()){
-            return false;
-        }
-
-        dma_storage_.tx.fill(bmi088_register::dummy_byte);
-        dma_storage_.rx.fill(0U);
-
-        dma_storage_.tx[0] = bmi088_register::makeReadAddress(address);
-
-        return gyro_device_.submit(transfer_, dma_storage_.tx.data(), dma_storage_.rx.data(), transfer_size, config_.transfer_timeout_ms);
-    }
-
-    bool Bmi088::submitAccelWrite(uint8_t address, uint8_t value) noexcept{
-        dma_storage_.tx.fill(0U);
-        dma_storage_.rx.fill(0U);
-
-        dma_storage_.tx[0] = bmi088_register::makeWriteAddress(address);
-        dma_storage_.tx[1] = value;
-
-        return accel_device_.submit(transfer_, dma_storage_.tx.data(), dma_storage_.rx.data(), 2U, config_.transfer_timeout_ms);
-    }
-
-    bool Bmi088::submitGyroWrite(uint8_t address, uint8_t value) noexcept{
-        dma_storage_.tx.fill(0U);
-        dma_storage_.rx.fill(0U);
-
-        dma_storage_.tx[0] = bmi088_register::makeWriteAddress(address);
-        dma_storage_.tx[1] = value;
-
-        return gyro_device_.submit(transfer_, dma_storage_.tx.data(), dma_storage_.rx.data(), 2U, config_.transfer_timeout_ms);
-    }
-    
+    data_.accel_m_s2[0] = ax;
+    data_.accel_m_s2[1] = ay;
+    data_.accel_m_s2[2] = az;
+    data_.gyro_rad_s[0] = gx;
+    data_.gyro_rad_s[1] = gy;
+    data_.gyro_rad_s[2] = gz;
+    data_.timestamp_ms = now_ms;
+    ++data_.sequence;
+    data_.valid = true;
+    return true;
 }
+
+bool Bmi088::readAccel(uint8_t reg, uint8_t data_len) noexcept {
+    const uint16_t total = static_cast<uint16_t>(data_len + 2U);
+    if (data_len == 0U || total > kMinBufferSize) {
+        return false;
+    }
+    std::memset(tx_, 0, total);
+    std::memset(rx_, 0, total);
+    tx_[0] = static_cast<uint8_t>(reg | kReadBit);
+    return io_.transfer(io_.ctx, false, tx_, rx_, total);
+}
+
+bool Bmi088::readGyro(uint8_t reg, uint8_t data_len) noexcept {
+    const uint16_t total = static_cast<uint16_t>(data_len + 1U);
+    if (data_len == 0U || total > kMinBufferSize) {
+        return false;
+    }
+    std::memset(tx_, 0, total);
+    std::memset(rx_, 0, total);
+    tx_[0] = static_cast<uint8_t>(reg | kReadBit);
+    return io_.transfer(io_.ctx, true, tx_, rx_, total);
+}
+
+bool Bmi088::writeAccel(uint8_t reg, uint8_t val) noexcept {
+    tx_[0] = static_cast<uint8_t>(reg & kWriteMask);
+    tx_[1] = val;
+    rx_[0] = 0U;
+    rx_[1] = 0U;
+    return io_.transfer(io_.ctx, false, tx_, rx_, 2U);
+}
+
+bool Bmi088::writeGyro(uint8_t reg, uint8_t val) noexcept {
+    tx_[0] = static_cast<uint8_t>(reg & kWriteMask);
+    tx_[1] = val;
+    rx_[0] = 0U;
+    rx_[1] = 0U;
+    return io_.transfer(io_.ctx, true, tx_, rx_, 2U);
+}
+
+bool Bmi088::fail(Bmi088Fault reason) noexcept {
+    fault_ = reason;
+    ready_ = false;
+    return false;
+}
+
+int16_t Bmi088::readInt16Le(const uint8_t* p) noexcept {
+    const auto raw = static_cast<uint16_t>(
+        static_cast<uint16_t>(p[0]) | (static_cast<uint16_t>(p[1]) << 8U));
+    return (raw >= 0x8000U)
+        ? static_cast<int16_t>(static_cast<int32_t>(raw) - 0x10000)
+        : static_cast<int16_t>(raw);
+}
+
+} // namespace device
