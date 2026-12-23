@@ -34,6 +34,8 @@ public:
     struct Config {
         uint32_t boot_wait_ms{30U};
         uint32_t power_change_wait_ms{5U};
+        // 连续采样失败达到该阈值才判定为故障失联，避免偶发单次 SPI 干扰导致永久锁死
+        uint8_t max_consecutive_errors{10U};
     };
 
     struct Data {
@@ -61,13 +63,15 @@ public:
     // 顺序执行上电等待、I2C->SPI 切换、Chip ID 校验及 200Hz/±6g/±2000dps 寄存器配置
     bool init() noexcept;
 
-    // 读取一次六轴原始数据并更新内部 Data（耗时约十余微秒）
+    // 读取一次六轴原始数据并更新内部 Data（单次失败不锁死，连续超限才标记失联）
     bool sample(uint32_t now_ms = 0U) noexcept;
 
     bool ready() const noexcept { return ready_; }
     Bmi088Fault fault() const noexcept { return fault_; }
     uint8_t accelChipId() const noexcept { return accel_chip_id_; }
     uint8_t gyroChipId() const noexcept { return gyro_chip_id_; }
+    uint8_t consecutiveErrors() const noexcept { return consecutive_errors_; }
+    uint32_t totalErrors() const noexcept { return total_errors_; }
     const Data& data() const noexcept { return data_; }
 
 private:
@@ -76,6 +80,7 @@ private:
     bool writeAccel(uint8_t reg, uint8_t val) noexcept;
     bool writeGyro(uint8_t reg, uint8_t val) noexcept;
     bool fail(Bmi088Fault reason) noexcept;
+    bool handleSampleError() noexcept;
 
     static int16_t readInt16Le(const uint8_t* p) noexcept;
 
@@ -88,6 +93,8 @@ private:
     Bmi088Fault fault_{Bmi088Fault::None};
     uint8_t accel_chip_id_{0U};
     uint8_t gyro_chip_id_{0U};
+    uint8_t consecutive_errors_{0U};
+    uint32_t total_errors_{0U};
     bool ready_{false};
 };
 

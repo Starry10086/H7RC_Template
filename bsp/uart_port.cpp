@@ -10,7 +10,7 @@ UartPort::UartPort(UART_HandleTypeDef& handle,
     : handle_(handle)
     , dma_storage_(dma_storage)
     , config_(config) {
-    (void)RingBuf_Init(&rx_ring_, rx_pool_.data(), static_cast<uint32_t>(rx_pool_.size()));
+    RingBuf_Init(&rx_ring_, rx_pool_.data(), static_cast<uint32_t>(rx_pool_.size()));
 }
 
 bool UartPort::init() noexcept {
@@ -101,7 +101,7 @@ std::size_t UartPort::read(uint8_t* destination, std::size_t capacity, uint32_t 
     }
 
     const TickType_t ticks = pdMS_TO_TICKS(timeout_ms);
-    (void)xSemaphoreTake(rx_sem_, (ticks > 0U) ? ticks : 1U);
+    xSemaphoreTake(rx_sem_, (ticks > 0U) ? ticks : 1U);
     recoverRxIfNeeded();
     return RingBuf_Read(&rx_ring_, destination, static_cast<uint32_t>(capacity));
 }
@@ -119,7 +119,7 @@ bool UartPort::write(const uint8_t* data, uint16_t size, uint32_t timeout_ms) no
         return false;
     }
 
-    (void)xSemaphoreTake(tx_sem_, 0U);
+    xSemaphoreTake(tx_sem_, 0U);
     tx_ok_.store(false, std::memory_order_relaxed);
 
     bool ok = false;
@@ -131,12 +131,12 @@ bool UartPort::write(const uint8_t* data, uint16_t size, uint32_t timeout_ms) no
             }
         } else {
             if (HAL_UART_AbortTransmit_IT(&handle_) == HAL_OK) {
-                (void)xSemaphoreTake(tx_sem_, pdMS_TO_TICKS(5U));
+                xSemaphoreTake(tx_sem_, pdMS_TO_TICKS(5U));
             }
         }
     }
 
-    (void)xSemaphoreGive(tx_mutex_);
+    xSemaphoreGive(tx_mutex_);
     return ok;
 }
 
@@ -178,7 +178,7 @@ void UartPort::onRxEventInterrupt(uint16_t dma_position) noexcept {
 
     if (rx_sem_ != nullptr) {
         BaseType_t woken = pdFALSE;
-        (void)xSemaphoreGiveFromISR(rx_sem_, &woken);
+        xSemaphoreGiveFromISR(rx_sem_, &woken);
         portYIELD_FROM_ISR(woken);
     }
 }
@@ -201,7 +201,7 @@ void UartPort::notifyTxFromIsr(bool ok) noexcept {
     tx_ok_.store(ok, std::memory_order_release);
     if (tx_sem_ != nullptr) {
         BaseType_t woken = pdFALSE;
-        (void)xSemaphoreGiveFromISR(tx_sem_, &woken);
+        xSemaphoreGiveFromISR(tx_sem_, &woken);
         portYIELD_FROM_ISR(woken);
     }
 }
@@ -237,7 +237,7 @@ void UartPort::onErrorInterrupt(uint32_t hal_error) noexcept {
         rx_restart_requested_.store(true, std::memory_order_release);
         if (rx_sem_ != nullptr) {
             BaseType_t woken = pdFALSE;
-            (void)xSemaphoreGiveFromISR(rx_sem_, &woken);
+            xSemaphoreGiveFromISR(rx_sem_, &woken);
             portYIELD_FROM_ISR(woken);
         }
     }

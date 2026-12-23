@@ -4,9 +4,12 @@
 #include "app/chassis.hpp"
 #include "app/data_hub.hpp"
 #include "app/motor_adapter.hpp"
+#include "app/robot_config.hpp"
+#include "app/usb_cli.hpp"
 
 #include "devices/imu/bmi088.hpp"
 #include "devices/laser/mtl1.hpp"
+#include "devices/motors/dji_motor.hpp"
 #include "devices/motors/dm_motor.hpp"
 #include "devices/motors/rs_motor.hpp"
 
@@ -28,15 +31,17 @@ public:
     void initSensors() noexcept;
 
     // 4 个 RTOS 任务的业务步进函数
-    void controlTick(uint32_t now_ms) noexcept;
+    void controlTick() noexcept;
     void sensorStep(uint32_t now_ms) noexcept;
-    void linkStep(uint32_t now_ms) noexcept;
+    void linkStep() noexcept;
     void diagnosticsStep() noexcept;
 
     DataHub& dataHub() noexcept { return data_hub_; }
     const DataHub& dataHub() const noexcept { return data_hub_; }
+    void requestArmPower(ArmPowerAction action) noexcept;
 
 private:
+    void handleArmPowerRequest() noexcept;
     void applyArmCommands(const ControlInputSnapshot& input) noexcept;
     void publishMotorTelemetry() noexcept;
     void drainLaserUart(uint32_t now_ms) noexcept;
@@ -44,25 +49,22 @@ private:
     Board& board_;
     DataHub data_hub_{};
 
-    // 传感器（0 耦合驱动实例）
+    // 传感器
     device::Bmi088 bmi088_;
     device::MTL1 mtl1_{};
+    uint32_t last_bmi_retry_ms_{0U};
 
-    // 底盘与机械臂电机节点
+    // 底盘与机械臂电机（同级继承 MotorBase，MIT 电机收发一体）
     ChassisController::Wheels chassis_wheels_;
-    MotorNode<device::DmMotor> joint1_; // DM4310 (CAN2, cmd 0x01, fb 0x11)
-    MotorNode<device::RsMotor> joint2_; // RS01   (CAN2, ID 0x03)
-    MotorNode<device::RsMotor> joint3_; // RS05   (CAN2, ID 0x01)
+    DjiMotor joint1_;                  // GM6020 (CAN2, ID=5, rx=0x209, tx=0x2FE[0])
+    MitMotor<device::RsMotor> joint2_; // RS01   (CAN2, ID=3)
+    MitMotor<device::DmMotor> joint3_; // DM4310 (CAN2, cmd=0x03, master=0x23)
 
     ChassisController chassis_;
-
-    // CAN 发送节点（直接调用，无多余调度器间接层）
-    DjiGroupTx chassis_tx_;
-    MitMotorTx<device::DmMotor> joint1_tx_;
-    MitMotorTx<device::RsMotor> joint2_tx_;
-    MitMotorTx<device::RsMotor> joint3_tx_;
+    UsbCli usb_cli_;
 
     bool initialized_{false};
+    std::atomic<uint8_t> arm_power_request_{0U};
     std::atomic<uint32_t> motor_tx_failed_ticks_{0U};
 };
 

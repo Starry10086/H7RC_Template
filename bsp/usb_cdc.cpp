@@ -13,7 +13,7 @@ constexpr std::size_t kEndpointPacketSize = CDC_DATA_FS_MAX_PACKET_SIZE;
 } // namespace
 
 UsbCdc::UsbCdc() noexcept {
-    (void)RingBuf_Init(&rx_ring_, rx_pool_.data(), static_cast<uint32_t>(rx_pool_.size()));
+    RingBuf_Init(&rx_ring_, rx_pool_.data(), static_cast<uint32_t>(rx_pool_.size()));
 }
 
 bool UsbCdc::init() noexcept {
@@ -56,7 +56,7 @@ std::size_t UsbCdc::read(uint8_t* destination, std::size_t capacity, uint32_t ti
     }
 
     const TickType_t ticks = pdMS_TO_TICKS(timeout_ms);
-    (void)xSemaphoreTake(rx_sem_, (ticks > 0U) ? ticks : 1U);
+    xSemaphoreTake(rx_sem_, (ticks > 0U) ? ticks : 1U);
 
     if (reset_pending_.exchange(false, std::memory_order_acq_rel)) {
         RingBuf_Clear(&rx_ring_);
@@ -70,7 +70,7 @@ bool UsbCdc::transmitPacket(const uint8_t* buf, uint16_t len, TickType_t wait_ti
         return false;
     }
 
-    (void)xSemaphoreTake(tx_sem_, 0U);
+    xSemaphoreTake(tx_sem_, 0U);
     if (CDC_Transmit_HS(const_cast<uint8_t*>(buf), len) != USBD_OK) {
         return false;
     }
@@ -112,7 +112,7 @@ bool UsbCdc::write(const uint8_t* data, std::size_t size, uint32_t timeout_ms) n
         }
     }
 
-    (void)xSemaphoreGive(tx_mutex_);
+    xSemaphoreGive(tx_mutex_);
     return ok;
 }
 
@@ -128,10 +128,10 @@ void UsbCdc::onDeconfigFromIsr() noexcept {
 
     BaseType_t woken = pdFALSE;
     if (rx_sem_ != nullptr) {
-        (void)xSemaphoreGiveFromISR(rx_sem_, &woken);
+        xSemaphoreGiveFromISR(rx_sem_, &woken);
     }
     if (tx_sem_ != nullptr) {
-        (void)xSemaphoreGiveFromISR(tx_sem_, &woken);
+        xSemaphoreGiveFromISR(tx_sem_, &woken);
     }
     portYIELD_FROM_ISR(woken);
 }
@@ -148,7 +148,7 @@ std::size_t UsbCdc::onReceiveFromIsr(const uint8_t* data, std::size_t size) noex
     const uint32_t accepted = RingBuf_Put(&rx_ring_, data, static_cast<uint32_t>(size));
     if (accepted > 0U && rx_sem_ != nullptr) {
         BaseType_t woken = pdFALSE;
-        (void)xSemaphoreGiveFromISR(rx_sem_, &woken);
+        xSemaphoreGiveFromISR(rx_sem_, &woken);
         portYIELD_FROM_ISR(woken);
     }
     return accepted;
@@ -157,7 +157,7 @@ std::size_t UsbCdc::onReceiveFromIsr(const uint8_t* data, std::size_t size) noex
 void UsbCdc::onTransmitCompleteFromIsr() noexcept {
     if (tx_sem_ != nullptr) {
         BaseType_t woken = pdFALSE;
-        (void)xSemaphoreGiveFromISR(tx_sem_, &woken);
+        xSemaphoreGiveFromISR(tx_sem_, &woken);
         portYIELD_FROM_ISR(woken);
     }
 }

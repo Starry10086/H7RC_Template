@@ -13,6 +13,15 @@ ChassisController::ChassisController(const ChassisConfig& config, const WheelPid
           control::PidCalculator{gain.kp, gain.ki, gain.kd},
           control::PidCalculator{gain.kp, gain.ki, gain.kd},
       } {
+    config_valid_ =
+        (config_.type == ChassisType::Mecanum || config_.type == ChassisType::Omni4) &&
+        std::isfinite(config_.wheel_radius_m) && config_.wheel_radius_m > 0.0f &&
+        std::isfinite(config_.max_wheel_vel_rad_s) && config_.max_wheel_vel_rad_s > 0.0f &&
+        std::isfinite(config_.half_wheel_base_m) && config_.half_wheel_base_m >= 0.0f &&
+        std::isfinite(config_.half_wheel_track_m) && config_.half_wheel_track_m >= 0.0f;
+
+    omni_rot_arm_m_ = std::hypot(config_.half_wheel_base_m, config_.half_wheel_track_m);
+
     for (auto& pid : pid_) {
         pid.output_min = -gain.max_torque_nm;
         pid.output_max = gain.max_torque_nm;
@@ -23,26 +32,34 @@ ChassisController::ChassisController(const ChassisConfig& config, const WheelPid
 
 bool ChassisController::calculateTargets(const ChassisVelCmd& cmd,
                                          std::array<float, 4U>& targets) const noexcept {
-    if (config_.type != ChassisType::Mecanum ||
-        !std::isfinite(config_.wheel_radius_m) || config_.wheel_radius_m <= 0.0f ||
-        !std::isfinite(config_.max_wheel_vel_rad_s) || config_.max_wheel_vel_rad_s <= 0.0f ||
-        !std::isfinite(config_.half_wheel_base_m) || config_.half_wheel_base_m < 0.0f ||
-        !std::isfinite(config_.half_wheel_track_m) || config_.half_wheel_track_m < 0.0f ||
+    if (!config_valid_ ||
         !std::isfinite(cmd.vx_m_s) || !std::isfinite(cmd.vy_m_s) || !std::isfinite(cmd.omega_rad_s)) {
         return false;
     }
 
     const float r = config_.wheel_radius_m;
-    const float rot = (config_.half_wheel_base_m + config_.half_wheel_track_m) * cmd.omega_rad_s;
     const float vx = cmd.vx_m_s;
     const float vy = cmd.vy_m_s;
 
-    targets = {
-        (vx - vy - rot) / r,
-        (vx + vy + rot) / r,
-        (vx - vy + rot) / r,
-        (vx + vy - rot) / r,
-    };
+    if (config_.type == ChassisType::Mecanum) {
+        const float rot = (config_.half_wheel_base_m + config_.half_wheel_track_m) * cmd.omega_rad_s;
+        targets = {
+            (vx - vy - rot) / r,
+            (vx + vy + rot) / r,
+            (vx - vy + rot) / r,
+            (vx + vy - rot) / r,
+        };
+    } else {
+        // X 型四轮全向轮（45° 布置，与麦轮保持一致的 0=FL,1=FR,2=RB,3=LB 符号约定）
+        constexpr float kInvSqrt2 = 0.70710678f;
+        const float rot = omni_rot_arm_m_ * cmd.omega_rad_s;
+        targets = {
+            ((vx - vy) * kInvSqrt2 - rot) / r,
+            ((vx + vy) * kInvSqrt2 + rot) / r,
+            ((vx - vy) * kInvSqrt2 + rot) / r,
+            ((vx + vy) * kInvSqrt2 - rot) / r,
+        };
+    }
 
     float peak = 0.0f;
     for (const float speed : targets) {
@@ -71,7 +88,7 @@ void ChassisController::process(uint32_t now_ms,
     std::array<float, 4U> targets{};
     const bool chassis_ok =
         input.chassis_valid &&
-        bsp::sampleFresh(now_ms, input.chassis.timestamp_ms, 100U) &&
+        bsp::sampleFresh(now_ms, input.chassis.timestamp_ms, config::kChassisCommandTimeoutMs) &&
         calculateTargets(input.chassis.value, targets);
 
     for (std::size_t i = 0U; i < wheels.size(); ++i) {
@@ -92,9 +109,9 @@ void ChassisController::process(uint32_t now_ms,
         const auto& direct = input.motors[i];
         const bool direct_ok =
             input.motors_valid[i] &&
-            bsp::sampleFresh(now_ms, direct.timestamp_ms, 100U) &&
+            bsp::sampleFresh(now_ms, direct.timestamp_ms, config::kMotorCommandTimeoutMs) &&
             direct.value.mode == MotorCommandMode::Torque &&
-            DjiNode::commandValid(direct.value);
+            DjiMotor::commandValid(direct.value);
 
         if (direct_ok) {
             pid_[i].reset();

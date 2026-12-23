@@ -69,7 +69,7 @@ extern "C" void AppRtos_ControlTask(void) {
         if (releases > 1U) {
             g_control_missed_ticks.fetch_add(releases - 1U, std::memory_order_relaxed);
         }
-        app::instance().controlTick(bsp::nowMs());
+        app::instance().controlTick();
     }
 }
 
@@ -90,7 +90,7 @@ extern "C" void AppRtos_LinkTask(void) {
     g_link_task.store(xTaskGetCurrentTaskHandle(), std::memory_order_release);
 
     for (;;) {
-        app::instance().linkStep(bsp::nowMs());
+        app::instance().linkStep();
     }
 }
 

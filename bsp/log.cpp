@@ -37,7 +37,7 @@ const char* levelName(Level level) noexcept {
 
 void init() noexcept {
     SEGGER_RTT_Init();
-    (void)SEGGER_RTT_SetFlagsUpBuffer(kTerminalUpBuffer, SEGGER_RTT_MODE_NO_BLOCK_SKIP);
+    SEGGER_RTT_SetFlagsUpBuffer(kTerminalUpBuffer, SEGGER_RTT_MODE_NO_BLOCK_SKIP);
     if (log_mutex == nullptr) {
         log_mutex = xSemaphoreCreateMutexStatic(&log_mutex_buf);
     }
@@ -94,10 +94,10 @@ void write(Level level, const char* format, ...) noexcept {
         }
     }
 
-    (void)SEGGER_RTT_Write(kTerminalUpBuffer, line, static_cast<unsigned>(used));
+    SEGGER_RTT_Write(kTerminalUpBuffer, line, static_cast<unsigned>(used));
 
     if (can_lock) {
-        (void)xSemaphoreGive(log_mutex);
+        xSemaphoreGive(log_mutex);
     }
 }
 

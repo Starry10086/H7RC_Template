@@ -1,5 +1,6 @@
 #pragma once
 
+#include "app/robot_config.hpp"
 #include "bsp/can_bus.hpp"
 #include "bsp/dma_buffer.hpp"
 #include "bsp/i2c_bus.hpp"
@@ -29,8 +30,8 @@ struct Board {
     bsp::CanBus can3{hfdcan3};
 
     bsp::SpiBus spi2{hspi2};
-    bsp::SpiChipSelect bmi088_accel_cs{GPIOC, GPIO_PIN_0, true};
-    bsp::SpiChipSelect bmi088_gyro_cs{GPIOC, GPIO_PIN_3, true};
+    bsp::SpiChipSelect bmi088_accel_cs{config::kBmi088AccelCsPort, config::kBmi088AccelCsPin, true};
+    bsp::SpiChipSelect bmi088_gyro_cs{config::kBmi088GyroCsPort, config::kBmi088GyroCsPin, true};
 
     bsp::I2cBus i2c2{hi2c2};
     bsp::UartPort uart10;

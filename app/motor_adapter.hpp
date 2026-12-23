@@ -1,6 +1,7 @@
 #pragma once
 
 #include "app/data_hub.hpp"
+#include "app/robot_config.hpp"
 #include "bsp/can_bus.hpp"
 #include "devices/motors/dji_motor.hpp"
 
@@ -11,22 +12,22 @@
 
 namespace app {
 
-// 电机工程适配节点：把 0 耦合的裸电机驱动接入 bsp::CanBus 与超时/故障安全保护
+// 电机适配基类：将 0 耦合裸电机驱动接入 CAN 回调、命令缓存与超时/故障安全门控（无虚函数开销）
 template<typename Driver>
-class MotorNode final {
+class MotorBase {
 public:
     using Config = typename Driver::Config;
 
-    explicit MotorNode(const Config& config) noexcept
+    explicit MotorBase(const Config& config) noexcept
         : driver_(config) {}
 
-    MotorNode(const MotorNode&) = delete;
-    MotorNode& operator=(const MotorNode&) = delete;
+    MotorBase(const MotorBase&) = delete;
+    MotorBase& operator=(const MotorBase&) = delete;
 
     Driver& driver() noexcept { return driver_; }
     const Driver& driver() const noexcept { return driver_; }
 
-    // 直接供 CanBus::subscribe<&MotorNode::onCanFrame>(...) 绑定
+    // 直接供 CanBus::subscribe<&MotorBase::onCanFrame>(...) 绑定
     void onCanFrame(const bsp::CanFrame& frame) noexcept {
         if constexpr (requires { driver_.parseFeedback(frame.id, frame.data.data(), frame.length, frame.timestamp_ms); }) {
             (void)driver_.parseFeedback(frame.id, frame.data.data(), frame.length, frame.timestamp_ms);
@@ -99,58 +100,84 @@ public:
         return cmd_;
     }
 
+protected:
+    ~MotorBase() = default;
+
 private:
     Driver driver_;
     MotorCommand cmd_{};
     uint32_t cmd_timestamp_ms_{0U};
     bool cmd_valid_{false};
-    uint32_t command_timeout_ms_{100U};
-    uint32_t feedback_timeout_ms_{100U};
+    uint32_t command_timeout_ms_{config::kMotorCommandTimeoutMs};
+    uint32_t feedback_timeout_ms_{config::kMotorFeedbackTimeoutMs};
 };
 
-// DJI 四电机同帧组包发送器
-class DjiGroupTx final {
+// DJI 电机直接使用基础适配（四电机共用一帧 CAN，通过 sendDjiGroup 组包发送）
+class DjiMotor final : public MotorBase<device::DjiMotor> {
 public:
-    using DjiNode = MotorNode<device::DjiMotor>;
+    using MotorBase<device::DjiMotor>::MotorBase;
 
-    DjiGroupTx(bsp::CanBus& bus,
-               device::DjiMotor::CommandGroup group,
-               std::array<const DjiNode*, 4U> motors) noexcept
-        : bus_(bus)
-        , group_(group)
-        , motors_(motors) {}
+    bool bindCan(bsp::CanBus& bus, uint32_t rx_id) noexcept {
+        return bus.subscribe<&DjiMotor::onCanFrame>(rx_id, *this);
+    }
+};
 
-    bool process(uint32_t now_ms) noexcept {
-        std::array<int16_t, 4U> raw{};
-        for (std::size_t i = 0U; i < motors_.size(); ++i) {
-            if (motors_[i] == nullptr) {
-                continue;
-            }
-            const auto cmd = motors_[i]->safeOutput(MotorCommandMode::Torque, now_ms);
-            raw[i] = motors_[i]->driver().encodeTorque(cmd.torque_nm);
+inline bool sendDjiGroup(bsp::CanBus& bus,
+                         device::DjiMotor::CommandGroup group,
+                         const std::array<const DjiMotor*, 4U>& motors,
+                         uint32_t now_ms) noexcept {
+    std::array<int16_t, 4U> raw{};
+    for (std::size_t i = 0U; i < motors.size(); ++i) {
+        if (motors[i] == nullptr) {
+            continue;
         }
-        const auto frame = device::DjiMotor::packCommandFrame(group_, raw);
-        return bus_.send(frame.id, frame.extended, frame.data.data(), frame.length);
+        const auto cmd = motors[i]->safeOutput(MotorCommandMode::Torque, now_ms);
+        raw[i] = motors[i]->driver().encodeTorque(cmd.torque_nm);
     }
+    const auto frame = device::DjiMotor::packCommandFrame(group, raw);
+    return bus.send(frame.id, frame.extended, frame.data.data(), frame.length);
+}
 
-    bool sendZero() noexcept {
-        const auto frame = device::DjiMotor::packCommandFrame(group_, {0, 0, 0, 0});
-        return bus_.send(frame.id, frame.extended, frame.data.data(), frame.length);
-    }
+inline bool sendDjiGroup(bsp::CanBus& bus,
+                         device::DjiMotor::CommandGroup group,
+                         const std::array<DjiMotor, 4U>& motors,
+                         uint32_t now_ms) noexcept {
+    return sendDjiGroup(bus, group, {&motors[0], &motors[1], &motors[2], &motors[3]}, now_ms);
+}
 
-private:
-    bsp::CanBus& bus_;
-    device::DjiMotor::CommandGroup group_;
-    std::array<const DjiNode*, 4U> motors_{};
-};
-
-// MIT 运控电机（DM / RobStride）使能与周期发送状态机
+// 单帧独立的 MIT 运控电机（DM / RobStride）：继承 MotorBase，扩展 CAN 发送与使能状态机
 template<typename Driver>
-class MitMotorTx final {
+class MitMotor final : public MotorBase<Driver> {
 public:
-    MitMotorTx(bsp::CanBus& bus, MotorNode<Driver>& motor) noexcept
-        : bus_(bus)
-        , motor_(motor) {}
+    using Base = MotorBase<Driver>;
+    using Config = typename Driver::Config;
+
+    MitMotor(bsp::CanBus& bus, const Config& config) noexcept
+        : Base(config)
+        , bus_(bus) {}
+
+    // 显式指定标准/扩展反馈 ID 绑定 CAN 回调（如 DM4310: 0x11）
+    bool bindCan(uint32_t rx_id, bool extended = false, uint32_t mask = 0xFFFFFFFFU) noexcept {
+        return bus_.subscribe<&MitMotor::onCanFrame>(rx_id, *this, extended, mask);
+    }
+
+    // 带内置扩展帧路由的电机（如 RobStride RS01/RS05）可直接无参绑定
+    bool bindCan() noexcept requires requires(const Driver& d) {
+        d.receiveRouteId();
+        Driver::receiveRouteMask();
+    } {
+        return bus_.subscribe<&MitMotor::onCanFrame>(
+            this->driver().receiveRouteId(),
+            *this,
+            true,
+            Driver::receiveRouteMask());
+    }
+
+    // 发一帧零 MIT 命令并启动使能状态机（RS 电机按 Stop -> MIT 模式 -> Enable 顺序）
+    void arm() noexcept {
+        (void)sendZero();
+        requestEnable();
+    }
 
     void requestEnable() noexcept {
         if constexpr (requires(Driver& d) { d.makeSetMitModeFrame(); }) {
@@ -164,13 +191,13 @@ public:
         state_ = State::DisablePending;
     }
 
-    bool process(uint32_t now_ms) noexcept {
+    bool transmit(uint32_t now_ms) noexcept {
         switch (state_) {
         case State::Disabled:
             return true;
         case State::StopPending:
             if constexpr (requires(Driver& d) { d.makeSetMitModeFrame(); }) {
-                if (!sendDriverFrame(motor_.driver().makeDisableFrame())) {
+                if (!sendDriverFrame(this->driver().makeDisableFrame())) {
                     return false;
                 }
                 state_ = State::ModePending;
@@ -180,26 +207,26 @@ public:
             return true;
         case State::ModePending:
             if constexpr (requires(Driver& d) { d.makeSetMitModeFrame(); }) {
-                if (!sendDriverFrame(motor_.driver().makeSetMitModeFrame())) {
+                if (!sendDriverFrame(this->driver().makeSetMitModeFrame())) {
                     return false;
                 }
             }
             state_ = State::EnablePending;
             return true;
         case State::EnablePending:
-            if (!sendDriverFrame(motor_.driver().makeEnableFrame())) {
+            if (!sendDriverFrame(this->driver().makeEnableFrame())) {
                 return false;
             }
             state_ = State::Active;
             return true;
         case State::DisablePending:
-            if (!sendDriverFrame(motor_.driver().makeDisableFrame())) {
+            if (!sendDriverFrame(this->driver().makeDisableFrame())) {
                 return false;
             }
             state_ = State::Disabled;
             return true;
         case State::Active:
-            return sendMit(motor_.safeOutput(MotorCommandMode::Mit, now_ms));
+            return sendMit(this->safeOutput(MotorCommandMode::Mit, now_ms));
         }
         return false;
     }
@@ -224,12 +251,11 @@ private:
     }
 
     bool sendMit(const MotorCommand& cmd) noexcept {
-        return sendDriverFrame(motor_.driver().makeMitControlFrame(
+        return sendDriverFrame(this->driver().makeMitControlFrame(
             cmd.pos_rad, cmd.vel_rad_s, cmd.kp, cmd.kd, cmd.torque_nm));
     }
 
     bsp::CanBus& bus_;
-    MotorNode<Driver>& motor_;
     State state_{State::Disabled};
 };
 

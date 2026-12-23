@@ -50,7 +50,7 @@ bool I2cBus::execute(Op op, uint8_t addr_7bit, uint16_t mem_addr, I2cMemAddrSize
         return false;
     }
 
-    (void)xSemaphoreTake(done_sem_, 0U);
+    xSemaphoreTake(done_sem_, 0U);
     transfer_ok_.store(false, std::memory_order_relaxed);
 
     const uint16_t hal_addr = static_cast<uint16_t>(addr_7bit << 1U);
@@ -85,12 +85,12 @@ bool I2cBus::execute(Op op, uint8_t addr_7bit, uint16_t mem_addr, I2cMemAddrSize
         }
     } else {
         if (HAL_I2C_Master_Abort_IT(&handle_, hal_addr) == HAL_OK) {
-            (void)xSemaphoreTake(done_sem_, pdMS_TO_TICKS(5U));
+            xSemaphoreTake(done_sem_, pdMS_TO_TICKS(5U));
         }
         ++stats_.timed_out;
     }
 
-    (void)xSemaphoreGive(mutex_);
+    xSemaphoreGive(mutex_);
     return ok;
 }
 
@@ -98,7 +98,7 @@ void I2cBus::notifyFromIsr(bool ok) noexcept {
     transfer_ok_.store(ok, std::memory_order_release);
     if (done_sem_ != nullptr) {
         BaseType_t woken = pdFALSE;
-        (void)xSemaphoreGiveFromISR(done_sem_, &woken);
+        xSemaphoreGiveFromISR(done_sem_, &woken);
         portYIELD_FROM_ISR(woken);
     }
 }

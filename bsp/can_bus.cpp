@@ -35,7 +35,7 @@ bool decodeClassicDlc(uint32_t dlc, uint8_t& length) noexcept {
 
 CanBus::CanBus(FDCAN_HandleTypeDef& handle) noexcept
     : handle_(handle) {
-    (void)RingBuf_Init(&rx_ring_, rx_pool_.data(), static_cast<uint32_t>(rx_pool_.size()));
+    RingBuf_Init(&rx_ring_, rx_pool_.data(), static_cast<uint32_t>(rx_pool_.size()));
 }
 
 bool CanBus::start() noexcept {
@@ -60,7 +60,7 @@ bool CanBus::start() noexcept {
 
     if (HAL_FDCAN_ActivateNotification(&handle_, FDCAN_IT_RX_FIFO0_NEW_MESSAGE, 0U) != HAL_OK) {
         hal_errors_.fetch_add(1U, std::memory_order_relaxed);
-        (void)HAL_FDCAN_Stop(&handle_);
+        HAL_FDCAN_Stop(&handle_);
         return false;
     }
 

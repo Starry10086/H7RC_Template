@@ -87,7 +87,7 @@ private:
     };
 
     FDCAN_HandleTypeDef& handle_;
-    std::array<uint8_t, rx_queue_capacity * sizeof(CanFrame)> rx_pool_{};
+    std::array<uint8_t, rx_queue_capacity * sizeof(CanFrame) > rx_pool_{};
     RingBuf_t rx_ring_{};
 
     std::array<Subscriber, max_subscribers> subs_{};

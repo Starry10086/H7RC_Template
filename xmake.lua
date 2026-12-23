@@ -70,3 +70,46 @@ target("application", function()
     add_ldflags("-Wl,-u,_printf_float")
     add_ldflags("-Wl,--gc-sections")
 end)
+
+-- 一键编译并通过 DAPLink (OpenOCD) 烧录：xmake flash
+task("flash", function()
+    set_category("plugin")
+    set_menu({
+        usage = "xmake flash [options]",
+        description = "Build and flash application.elf to STM32H723 via DAPLink (OpenOCD)",
+        options = {
+            {"o", "openocd", "kv", nil, "Path to openocd executable"},
+            {"n", "nobuild", "k",  nil, "Flash existing elf without rebuilding first"},
+        },
+    })
+
+    on_run(function()
+        import("core.base.option")
+        import("core.project.config")
+        import("core.project.project")
+        import("core.project.task")
+        import("lib.detect.find_program")
+
+        if not option.get("nobuild") then
+            task.run("build")
+        end
+
+        config.load()
+        local target = project.target("application")
+        local elf = target:targetfile()
+        assert(os.isfile(elf), "Firmware not found: " .. elf)
+        local elf_unix = elf:gsub("\\", "/")
+
+        local openocd = option.get("openocd")
+            or find_program("openocd")
+            or find_program("D:/openocd-v0.12.0-i686-w64-mingw32/bin/openocd.exe")
+            or find_program("D:/openocd-56d67da-i686-w64-mingw32/bin/openocd.exe")
+        assert(openocd, "OpenOCD not found! Pass --openocd=<path> or add openocd to PATH.")
+
+        print("Flashing %s via DAPLink (%s)...", elf_unix, openocd)
+        os.execv(openocd, {
+            "-f", "openocd_daplink.cfg",
+            "-c", string.format("program %s verify reset exit", elf_unix),
+        })
+    end)
+end)

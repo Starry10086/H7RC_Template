@@ -33,7 +33,7 @@ bool SpiBus::transfer(SpiChipSelect cs,
         return false;
     }
 
-    (void)xSemaphoreTake(done_sem_, 0U);
+    xSemaphoreTake(done_sem_, 0U);
     transfer_ok_.store(false, std::memory_order_relaxed);
     active_cs_ = cs;
     active_cs_.setActive(true);
@@ -61,13 +61,13 @@ bool SpiBus::transfer(SpiChipSelect cs,
     } else {
         active_cs_.setActive(false);
         if (HAL_SPI_Abort_IT(&handle_) == HAL_OK) {
-            (void)xSemaphoreTake(done_sem_, pdMS_TO_TICKS(5U));
+            xSemaphoreTake(done_sem_, pdMS_TO_TICKS(5U));
         }
         active_cs_ = {};
         ++stats_.timed_out;
     }
 
-    (void)xSemaphoreGive(mutex_);
+    xSemaphoreGive(mutex_);
     return ok;
 }
 
@@ -76,7 +76,7 @@ void SpiBus::notifyFromIsr(bool ok) noexcept {
     transfer_ok_.store(ok, std::memory_order_release);
     if (done_sem_ != nullptr) {
         BaseType_t woken = pdFALSE;
-        (void)xSemaphoreGiveFromISR(done_sem_, &woken);
+        xSemaphoreGiveFromISR(done_sem_, &woken);
         portYIELD_FROM_ISR(woken);
     }
 }

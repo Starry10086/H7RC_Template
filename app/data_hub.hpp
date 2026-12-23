@@ -75,7 +75,12 @@ struct ControlInputSnapshot {
     std::array<bool, kMotorCount> motors_valid{};
 };
 
-// 跨任务数据中心（合并原 ControlInputHub + TelemetryHub，零 FreeRTOS 队列开销）
+struct MotorTelemetrySnapshot {
+    std::array<bsp::Sample<MotorState>, kMotorCount> motors{};
+    std::array<bool, kMotorCount> valid{};
+};
+
+// 跨任务数据中心（全部使用极短临界区整包快照，零 FreeRTOS 队列开销）
 class DataHub final {
 public:
     DataHub() = default;
@@ -117,13 +122,26 @@ public:
         taskEXIT_CRITICAL();
     }
 
-    // ================== 上行遥测状态（供未来 micro-ROS 定时发布读取） ==================
-    bool publishMotorState(MotorSlot slot, const bsp::Sample<MotorState>& sample) noexcept {
+    // ================== 上行遥测状态（供诊断与未来 micro-ROS 定时发布读取） ==================
+    // 一次临界区原子发布全部 7 颗电机遥测，时间天然对齐
+    void publishMotorTelemetry(const MotorTelemetrySnapshot& snapshot) noexcept {
+        motor_telemetry_.publish(snapshot);
+    }
+
+    bool snapshotMotors(MotorTelemetrySnapshot& out) const noexcept {
+        return motor_telemetry_.read(out);
+    }
+
+    bool readMotorState(MotorSlot slot, bsp::Sample<MotorState>& out) const noexcept {
         const std::size_t idx = toIndex(slot);
         if (idx >= kMotorCount) {
             return false;
         }
-        motor_states_[idx].publish(sample);
+        MotorTelemetrySnapshot snap{};
+        if (!motor_telemetry_.read(snap) || !snap.valid[idx]) {
+            return false;
+        }
+        out = snap.motors[idx];
         return true;
     }
 
@@ -133,14 +151,6 @@ public:
 
     void publishLaserState(const bsp::Sample<LaserState>& sample) noexcept {
         laser_state_.publish(sample);
-    }
-
-    bool readMotorState(MotorSlot slot, bsp::Sample<MotorState>& out) const noexcept {
-        const std::size_t idx = toIndex(slot);
-        if (idx >= kMotorCount) {
-            return false;
-        }
-        return motor_states_[idx].read(out);
     }
 
     bool readImuState(bsp::Sample<ImuState>& out) const noexcept {
@@ -156,7 +166,7 @@ private:
     uint32_t chassis_seq_{0U};
     std::array<uint32_t, kMotorCount> motor_seqs_{};
 
-    std::array<bsp::LatestValue<bsp::Sample<MotorState>>, kMotorCount> motor_states_{};
+    bsp::LatestValue<MotorTelemetrySnapshot> motor_telemetry_{};
     bsp::LatestValue<bsp::Sample<ImuState>> imu_state_{};
     bsp::LatestValue<bsp::Sample<LaserState>> laser_state_{};
 };

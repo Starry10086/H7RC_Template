@@ -67,6 +67,7 @@ Bmi088::Bmi088(const IoOps& io,
 bool Bmi088::init() noexcept {
     ready_ = false;
     fault_ = Bmi088Fault::None;
+    consecutive_errors_ = 0U;
 
     if (io_.transfer == nullptr || io_.delayMs == nullptr ||
         tx_ == nullptr || rx_ == nullptr) {
@@ -120,7 +121,7 @@ bool Bmi088::sample(uint32_t now_ms) noexcept {
 
     // 加速度计读帧：reg + dummy + 6B 数据（有效数据位于 rx_[2..7]）
     if (!readAccel(kAccelXyzReg, 6U)) {
-        return fail(Bmi088Fault::TransferFailed);
+        return handleSampleError();
     }
     const float ax = static_cast<float>(readInt16Le(&rx_[2])) * kAccelScale;
     const float ay = static_cast<float>(readInt16Le(&rx_[4])) * kAccelScale;
@@ -128,12 +129,13 @@ bool Bmi088::sample(uint32_t now_ms) noexcept {
 
     // 陀螺仪读帧：reg + 6B 数据（有效数据位于 rx_[1..6]）
     if (!readGyro(kGyroXyzReg, 6U)) {
-        return fail(Bmi088Fault::TransferFailed);
+        return handleSampleError();
     }
     const float gx = static_cast<float>(readInt16Le(&rx_[1])) * kGyroScale;
     const float gy = static_cast<float>(readInt16Le(&rx_[3])) * kGyroScale;
     const float gz = static_cast<float>(readInt16Le(&rx_[5])) * kGyroScale;
 
+    consecutive_errors_ = 0U;
     data_.accel_m_s2[0] = ax;
     data_.accel_m_s2[1] = ay;
     data_.accel_m_s2[2] = az;
@@ -144,6 +146,18 @@ bool Bmi088::sample(uint32_t now_ms) noexcept {
     ++data_.sequence;
     data_.valid = true;
     return true;
+}
+
+bool Bmi088::handleSampleError() noexcept {
+    ++total_errors_;
+    if (consecutive_errors_ < 0xFFU) {
+        ++consecutive_errors_;
+    }
+    const uint8_t limit = (config_.max_consecutive_errors > 0U) ? config_.max_consecutive_errors : 1U;
+    if (consecutive_errors_ >= limit) {
+        return fail(Bmi088Fault::TransferFailed);
+    }
+    return false;
 }
 
 bool Bmi088::readAccel(uint8_t reg, uint8_t data_len) noexcept {
