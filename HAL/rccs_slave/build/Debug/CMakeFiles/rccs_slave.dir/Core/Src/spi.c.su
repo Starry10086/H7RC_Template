@@ -1,0 +1,3 @@
+/home/starry/桌面/H7RC_Template/HAL/rccs_slave/Core/Src/spi.c:32:6:MX_SPI2_Init	8	static
+/home/starry/桌面/H7RC_Template/HAL/rccs_slave/Core/Src/spi.c:74:6:HAL_SPI_MspInit	240	static
+/home/starry/桌面/H7RC_Template/HAL/rccs_slave/Core/Src/spi.c:164:6:HAL_SPI_MspDeInit	16	static

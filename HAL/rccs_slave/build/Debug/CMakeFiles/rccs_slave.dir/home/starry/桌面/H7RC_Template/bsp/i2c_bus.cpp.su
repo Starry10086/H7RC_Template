@@ -1,0 +1,17 @@
+/usr/include/newlib/c++/13.2.1/arm-none-eabi/thumb/v7e-m+dp/hard/bits/c++config.h:540:3:constexpr bool std::__is_constant_evaluated()	4	static
+/usr/include/newlib/c++/13.2.1/bits/atomic_base.h:107:3:constexpr std::memory_order std::operator&(memory_order, __memory_order_modifier)	16	static
+/usr/include/newlib/c++/13.2.1/atomic:76:15:constexpr std::atomic<bool>::atomic(bool)	16	static
+/usr/include/newlib/c++/13.2.1/atomic:103:5:void std::atomic<bool>::store(bool, std::memory_order)	40	static
+/usr/include/newlib/c++/13.2.1/atomic:111:5:bool std::atomic<bool>::load(std::memory_order) const	32	static
+/home/starry/桌面/H7RC_Template/bsp/i2c_bus.cpp:5:1:bsp::I2cBus::I2cBus(I2C_HandleTypeDef&)	16	static
+/home/starry/桌面/H7RC_Template/bsp/i2c_bus.cpp:8:6:bool bsp::I2cBus::init()	24	static
+/home/starry/桌面/H7RC_Template/bsp/i2c_bus.cpp:18:6:bool bsp::I2cBus::masterWrite(uint8_t, const uint8_t*, uint16_t, uint32_t)	40	static
+/home/starry/桌面/H7RC_Template/bsp/i2c_bus.cpp:23:6:bool bsp::I2cBus::masterRead(uint8_t, uint8_t*, uint16_t, uint32_t)	40	static
+/home/starry/桌面/H7RC_Template/bsp/i2c_bus.cpp:27:6:bool bsp::I2cBus::memWrite(uint8_t, uint16_t, bsp::I2cMemAddrSize, const uint8_t*, uint16_t, uint32_t)	32	static
+/home/starry/桌面/H7RC_Template/bsp/i2c_bus.cpp:33:6:bool bsp::I2cBus::memRead(uint8_t, uint16_t, bsp::I2cMemAddrSize, uint8_t*, uint16_t, uint32_t)	32	static
+/home/starry/桌面/H7RC_Template/bsp/i2c_bus.cpp:38:6:bool bsp::I2cBus::execute(Op, uint8_t, uint16_t, bsp::I2cMemAddrSize, uint8_t*, uint16_t, uint32_t)	48	static
+/home/starry/桌面/H7RC_Template/bsp/i2c_bus.cpp:97:6:void bsp::I2cBus::notifyFromIsr(bool)	24	static
+/home/starry/桌面/H7RC_Template/bsp/i2c_bus.cpp:106:6:void bsp::I2cBus::onTransferCompleteInterrupt()	16	static
+/home/starry/桌面/H7RC_Template/bsp/i2c_bus.cpp:110:6:void bsp::I2cBus::onErrorInterrupt()	16	static
+/home/starry/桌面/H7RC_Template/bsp/i2c_bus.cpp:114:6:void bsp::I2cBus::onAbortCompleteInterrupt()	16	static
+/usr/include/newlib/c++/13.2.1/bits/atomic_base.h:362:17:constexpr std::__atomic_base<_IntTp>::__atomic_base(__int_type) [with _ITp = bool]	16	static

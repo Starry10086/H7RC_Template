@@ -1,0 +1,10 @@
+/home/starry/桌面/H7RC_Template/devices/imu/bmi088.cpp:58:1:device::Bmi088::Bmi088(const IoOps&, uint8_t*, uint8_t*, const Config&)	24	static
+/home/starry/桌面/H7RC_Template/devices/imu/bmi088.cpp:67:6:bool device::Bmi088::init()	40	static
+/home/starry/桌面/H7RC_Template/devices/imu/bmi088.cpp:117:6:bool device::Bmi088::sample(uint32_t)	40	static
+/home/starry/桌面/H7RC_Template/devices/imu/bmi088.cpp:151:6:bool device::Bmi088::handleSampleError()	24	static
+/home/starry/桌面/H7RC_Template/devices/imu/bmi088.cpp:163:6:bool device::Bmi088::readAccel(uint8_t, uint8_t)	40	static
+/home/starry/桌面/H7RC_Template/devices/imu/bmi088.cpp:174:6:bool device::Bmi088::readGyro(uint8_t, uint8_t)	40	static
+/home/starry/桌面/H7RC_Template/devices/imu/bmi088.cpp:185:6:bool device::Bmi088::writeAccel(uint8_t, uint8_t)	32	static
+/home/starry/桌面/H7RC_Template/devices/imu/bmi088.cpp:193:6:bool device::Bmi088::writeGyro(uint8_t, uint8_t)	32	static
+/home/starry/桌面/H7RC_Template/devices/imu/bmi088.cpp:201:6:bool device::Bmi088::fail(device::Bmi088Fault)	16	static
+/home/starry/桌面/H7RC_Template/devices/imu/bmi088.cpp:207:9:static int16_t device::Bmi088::readInt16Le(const uint8_t*)	24	static

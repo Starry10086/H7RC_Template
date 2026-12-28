@@ -1,0 +1,8 @@
+{
+	"InstallScripts" : 
+	[
+		"/home/starry/\u684c\u9762/H7RC_Template/HAL/rccs_slave/build/Debug/cmake_install.cmake",
+		"/home/starry/\u684c\u9762/H7RC_Template/HAL/rccs_slave/build/Debug/cmake/stm32cubemx/cmake_install.cmake"
+	],
+	"Parallel" : false
+}

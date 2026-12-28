@@ -1,0 +1,18 @@
+/usr/include/newlib/c++/13.2.1/arm-none-eabi/thumb/v7e-m+dp/hard/bits/c++config.h:540:3:constexpr bool std::__is_constant_evaluated()	4	static
+/usr/include/newlib/c++/13.2.1/bits/atomic_base.h:107:3:constexpr std::memory_order std::operator&(memory_order, __memory_order_modifier)	16	static
+/home/starry/桌面/H7RC_Template/HAL/rccs_slave/../../bsp/timebase.hpp:8:17:uint32_t bsp::nowMs()	8	static
+/home/starry/桌面/H7RC_Template/app/rtos_entry.cpp:31:17:void configureTimerForRunTimeStats()	4	static
+/home/starry/桌面/H7RC_Template/app/rtos_entry.cpp:39:26:long unsigned int getRunTimeCounterValue()	32	static
+/home/starry/桌面/H7RC_Template/app/rtos_entry.cpp:52:17:void AppRtos_Init()	8	static
+/home/starry/桌面/H7RC_Template/app/rtos_entry.cpp:58:17:void AppRtos_ControlTask()	32	static
+/home/starry/桌面/H7RC_Template/app/rtos_entry.cpp:76:17:void AppRtos_SensorTask()	24	static
+/home/starry/桌面/H7RC_Template/app/rtos_entry.cpp:89:17:void AppRtos_LinkTask()	8	static
+/home/starry/桌面/H7RC_Template/app/rtos_entry.cpp:97:17:void AppRtos_DiagnosticTask()	16	static
+/home/starry/桌面/H7RC_Template/app/rtos_entry.cpp:105:17:void AppRtos_ControlTickFromIsr()	16	static
+/home/starry/桌面/H7RC_Template/app/rtos_entry.cpp:115:21:uint32_t AppRtos_ControlMissedTicks()	16	static
+/home/starry/桌面/H7RC_Template/app/rtos_entry.cpp:119:21:uint32_t AppRtos_ControlStackHighWaterMark()	16	static
+/home/starry/桌面/H7RC_Template/app/rtos_entry.cpp:124:21:uint32_t AppRtos_SensorStackHighWaterMark()	16	static
+/home/starry/桌面/H7RC_Template/app/rtos_entry.cpp:129:21:uint32_t AppRtos_LinkStackHighWaterMark()	16	static
+/home/starry/桌面/H7RC_Template/app/rtos_entry.cpp:134:21:uint32_t AppRtos_CpuUsagePermille()	64	static
+/usr/include/newlib/c++/13.2.1/atomic:566:7:void std::atomic<_Tp*>::store(__pointer_type, std::memory_order) [with _Tp = tskTaskControlBlock]	40	static
+/usr/include/newlib/c++/13.2.1/atomic:576:7:_Tp* std::atomic<_Tp*>::load(std::memory_order) const [with _Tp = tskTaskControlBlock]	32	static

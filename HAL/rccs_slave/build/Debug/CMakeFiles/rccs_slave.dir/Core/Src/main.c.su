@@ -1,0 +1,5 @@
+/home/starry/桌面/H7RC_Template/HAL/rccs_slave/Core/Src/main.c:77:5:main	8	static
+/home/starry/桌面/H7RC_Template/HAL/rccs_slave/Core/Src/main.c:140:6:SystemClock_Config	120	static
+/home/starry/桌面/H7RC_Template/HAL/rccs_slave/Core/Src/main.c:201:6:MPU_Config	24	static
+/home/starry/桌面/H7RC_Template/HAL/rccs_slave/Core/Src/main.c:246:6:HAL_TIM_PeriodElapsedCallback	16	static
+/home/starry/桌面/H7RC_Template/HAL/rccs_slave/Core/Src/main.c:267:6:Error_Handler	4	static

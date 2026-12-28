@@ -1,0 +1,9 @@
+/home/starry/桌面/H7RC_Template/HAL/rccs_slave/build/Debug/CMakeFiles/rccs_slave.dir
+/home/starry/桌面/H7RC_Template/HAL/rccs_slave/build/Debug/CMakeFiles/flash.dir
+/home/starry/桌面/H7RC_Template/HAL/rccs_slave/build/Debug/CMakeFiles/edit_cache.dir
+/home/starry/桌面/H7RC_Template/HAL/rccs_slave/build/Debug/CMakeFiles/rebuild_cache.dir
+/home/starry/桌面/H7RC_Template/HAL/rccs_slave/build/Debug/cmake/stm32cubemx/CMakeFiles/STM32_Drivers.dir
+/home/starry/桌面/H7RC_Template/HAL/rccs_slave/build/Debug/cmake/stm32cubemx/CMakeFiles/USB_Device_Library.dir
+/home/starry/桌面/H7RC_Template/HAL/rccs_slave/build/Debug/cmake/stm32cubemx/CMakeFiles/FreeRTOS.dir
+/home/starry/桌面/H7RC_Template/HAL/rccs_slave/build/Debug/cmake/stm32cubemx/CMakeFiles/edit_cache.dir
+/home/starry/桌面/H7RC_Template/HAL/rccs_slave/build/Debug/cmake/stm32cubemx/CMakeFiles/rebuild_cache.dir
