@@ -83,6 +83,10 @@ target_compile_definitions(${CMAKE_PROJECT_NAME} PRIVATE
     # Add user defined symbols
 )
 
+target_compile_options(${CMAKE_PROJECT_NAME} PRIVATE 
+    -Wno-unused-result
+)
+
 # Remove wrong libob.a library dependency when using cpp files
 list(REMOVE_ITEM CMAKE_C_IMPLICIT_LINK_LIBRARIES ob)
 
@@ -103,4 +107,14 @@ if(OPENOCD_EXE)
         USES_TERMINAL
         COMMENT "Flashing $<TARGET_FILE_NAME:${CMAKE_PROJECT_NAME}> via DAPLink..."
     )
+endif()
+
+option(APP_ENABLE_MICROROS "Enable micro-ROS on USB CDC instead of UsbCli" ON)
+
+if(APP_ENABLE_MICROROS)
+    set(MICROROS_DIR "${REPO_ROOT}/third_party/micro_ros")
+
+    target_include_directories(${CMAKE_PROJECT_NAME} SYSTEM PRIVATE "${MICROROS_DIR}/include")
+    target_compile_definitions(${CMAKE_PROJECT_NAME} PRIVATE APP_ENABLE_MICROROS=1 CLOCK_MONOTONIC=0)
+    target_link_libraries(${CMAKE_PROJECT_NAME} "${MICROROS_DIR}/libmicroros.a" m)
 endif()

@@ -73,7 +73,7 @@ extern uint32_t SystemCoreClock;
 #define configUSE_SB_COMPLETED_CALLBACK          ( 0 )
 #define configUSE_MINI_LIST_ITEM                ( 1 )
 #define configMINIMAL_STACK_SIZE                 ((uint16_t)256)
-#define configTOTAL_HEAP_SIZE                    ((size_t)15360)
+#define configTOTAL_HEAP_SIZE                    ((size_t)49152)
 #define configMAX_TASK_NAME_LEN                  ( 24 )
 #define configGENERATE_RUN_TIME_STATS            1
 #define configHEAP_CLEAR_MEMORY_ON_FREE          0
@@ -178,6 +178,7 @@ standard names. */
 /* USER CODE END 2 */
 
 /* USER CODE BEGIN Defines */
+#define configAPPLICATION_ALLOCATED_HEAP 1
 /* Section where parameter definitions can be added (for instance, to override default ones in FreeRTOS.h) */
 #define INCLUDE_xTaskGetIdleTaskHandle 1
 /* USER CODE END Defines */

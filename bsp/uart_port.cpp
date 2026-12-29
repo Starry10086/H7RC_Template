@@ -101,9 +101,22 @@ std::size_t UartPort::read(uint8_t* destination, std::size_t capacity, uint32_t 
     }
 
     const TickType_t ticks = pdMS_TO_TICKS(timeout_ms);
-    xSemaphoreTake(rx_sem_, (ticks > 0U) ? ticks : 1U);
-    recoverRxIfNeeded();
-    return RingBuf_Read(&rx_ring_, destination, static_cast<uint32_t>(capacity));
+    TickType_t remaining_ticks = (ticks > 0U) ? ticks : 1U;
+
+    TimeOut_t timeout_state{};
+    vTaskSetTimeOutState(&timeout_state);
+
+    for(;;){
+        xSemaphoreTake(rx_sem_, remaining_ticks);
+        recoverRxIfNeeded();
+        const uint32_t received = RingBuf_Read(&rx_ring_, destination, static_cast<uint32_t>(capacity));
+        if (received > 0U) {
+            return received;
+        }
+        if (xTaskCheckForTimeOut(&timeout_state, &remaining_ticks) != pdFALSE) {
+            return 0U;
+        }
+    }
 }
 
 bool UartPort::write(const uint8_t* data, uint16_t size, uint32_t timeout_ms) noexcept {

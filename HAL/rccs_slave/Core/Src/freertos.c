@@ -61,7 +61,7 @@ const osThreadAttr_t sensorTask_attributes = {
 };
 
 osThreadId_t linkTaskHandle;
-uint32_t linkTaskBuffer[ 1536 ];
+uint32_t linkTaskBuffer[ 3072 ];
 osStaticThreadDef_t linkTaskControlBlock;
 const osThreadAttr_t linkTask_attributes = {
   .name = "linkTask",

@@ -6,6 +6,7 @@
 #include "app/motor_adapter.hpp"
 #include "app/robot_config.hpp"
 #include "app/usb_cli.hpp"
+#include "app/microros_node.hpp"
 
 #include "devices/imu/bmi088.hpp"
 #include "devices/laser/mtl1.hpp"
@@ -62,6 +63,7 @@ private:
 
     ChassisController chassis_;
     UsbCli usb_cli_;
+    MicroRosNode microros_node_;
 
     bool initialized_{false};
     std::atomic<uint8_t> arm_power_request_{0U};

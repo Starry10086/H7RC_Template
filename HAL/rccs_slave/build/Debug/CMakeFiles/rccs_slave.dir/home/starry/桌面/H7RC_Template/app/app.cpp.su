@@ -87,31 +87,31 @@
 /home/starry/桌面/H7RC_Template/HAL/rccs_slave/../../app/data_hub.hpp:86:5:constexpr app::DataHub::DataHub()	16	static
 /home/starry/桌面/H7RC_Template/HAL/rccs_slave/../../devices/laser/mtl1.hpp:29:5:constexpr device::MTL1::MTL1()	16	static
 /home/starry/桌面/H7RC_Template/HAL/rccs_slave/../../bsp/timebase.hpp:8:17:uint32_t bsp::nowMs()	8	static
-/home/starry/桌面/H7RC_Template/app/app.cpp:17:6:bool app::{anonymous}::bmi088SpiTransfer(void*, bool, const uint8_t*, uint8_t*, uint16_t)	56	static
-/home/starry/桌面/H7RC_Template/app/app.cpp:27:6:void app::{anonymous}::bmi088DelayMs(void*, uint32_t)	16	static
-/home/starry/桌面/H7RC_Template/app/app.cpp:33:23:device::Bmi088::IoOps app::{anonymous}::makeBmi088Io(app::Board&)	16	static
-/home/starry/桌面/H7RC_Template/app/app.cpp:47:6:void app::{anonymous}::onCliArmPowerRequest(void*, app::ArmPowerAction)	16	static
+/home/starry/桌面/H7RC_Template/app/app.cpp:18:6:bool app::{anonymous}::bmi088SpiTransfer(void*, bool, const uint8_t*, uint8_t*, uint16_t)	56	static
+/home/starry/桌面/H7RC_Template/app/app.cpp:28:6:void app::{anonymous}::bmi088DelayMs(void*, uint32_t)	16	static
+/home/starry/桌面/H7RC_Template/app/app.cpp:34:23:device::Bmi088::IoOps app::{anonymous}::makeBmi088Io(app::Board&)	16	static
+/home/starry/桌面/H7RC_Template/app/app.cpp:48:6:void app::{anonymous}::onCliArmPowerRequest(void*, app::ArmPowerAction)	16	static
 /home/starry/桌面/H7RC_Template/HAL/rccs_slave/../../app/motor_adapter.hpp:118:40:app::DjiMotor::DjiMotor(const app::MotorBase<device::DjiMotor>::Config&) [inherited from app::MotorBase<device::DjiMotor>]	16	static
-/home/starry/桌面/H7RC_Template/app/app.cpp:55:1:app::App::App()	216	static
-/home/starry/桌面/H7RC_Template/app/app.cpp:73:6:bool app::App::init()	24	static
-/home/starry/桌面/H7RC_Template/app/app.cpp:112:6:void app::App::initSensors()	32	static
-/home/starry/桌面/H7RC_Template/app/app.cpp:126:6:void app::App::requestArmPower(app::ArmPowerAction)	32	static
-/home/starry/桌面/H7RC_Template/app/app.cpp:130:6:void app::App::handleArmPowerRequest()	32	static
-/home/starry/桌面/H7RC_Template/app/app.cpp:142:6:void app::App::controlTick()	320	static
+/home/starry/桌面/H7RC_Template/app/app.cpp:56:1:app::App::App()	216	static
+/home/starry/桌面/H7RC_Template/app/app.cpp:75:6:bool app::App::init()	24	static
+/home/starry/桌面/H7RC_Template/app/app.cpp:114:6:void app::App::initSensors()	32	static
+/home/starry/桌面/H7RC_Template/app/app.cpp:128:6:void app::App::requestArmPower(app::ArmPowerAction)	32	static
+/home/starry/桌面/H7RC_Template/app/app.cpp:132:6:void app::App::handleArmPowerRequest()	32	static
+/home/starry/桌面/H7RC_Template/app/app.cpp:144:6:void app::App::controlTick()	320	static
 /usr/include/newlib/c++/13.2.1/array:208:7:constexpr const std::array<_Tp, _Nm>::value_type& std::array<_Tp, _Nm>::operator[](size_type) const [with _Tp = bsp::Sample<app::MotorCommand>; unsigned int _Nm = 7]	16	static
-/home/starry/桌面/H7RC_Template/app/app.cpp:176:28:app::App::applyArmCommands(const app::ControlInputSnapshot&)::<lambda(app::MotorSlot, app::MotorCommandMode, auto:16&)> [with auto:16 = app::DjiMotor]	32	static
-/home/starry/桌面/H7RC_Template/app/app.cpp:176:28:app::App::applyArmCommands(const app::ControlInputSnapshot&)::<lambda(app::MotorSlot, app::MotorCommandMode, auto:16&)> [with auto:16 = app::MitMotor<device::RsMotor>]	32	static
-/home/starry/桌面/H7RC_Template/app/app.cpp:176:28:app::App::applyArmCommands(const app::ControlInputSnapshot&)::<lambda(app::MotorSlot, app::MotorCommandMode, auto:16&)> [with auto:16 = app::MitMotor<device::DmMotor>]	32	static
-/home/starry/桌面/H7RC_Template/app/app.cpp:175:6:void app::App::applyArmCommands(const app::ControlInputSnapshot&)	24	static
-/home/starry/桌面/H7RC_Template/app/app.cpp:195:23:app::App::publishMotorTelemetry()::<lambda(app::MotorSlot, const auto:17&)> [with auto:17 = app::DjiMotor]	40	static
-/home/starry/桌面/H7RC_Template/app/app.cpp:195:23:app::App::publishMotorTelemetry()::<lambda(app::MotorSlot, const auto:17&)> [with auto:17 = app::MitMotor<device::RsMotor>]	40	static
-/home/starry/桌面/H7RC_Template/app/app.cpp:195:23:app::App::publishMotorTelemetry()::<lambda(app::MotorSlot, const auto:17&)> [with auto:17 = app::MitMotor<device::DmMotor>]	40	static
-/home/starry/桌面/H7RC_Template/app/app.cpp:193:6:void app::App::publishMotorTelemetry()	240	static
-/home/starry/桌面/H7RC_Template/app/app.cpp:210:6:void app::App::sensorStep(uint32_t)	96	static
-/home/starry/桌面/H7RC_Template/app/app.cpp:245:6:void app::App::drainLaserUart(uint32_t)	176	static
-/home/starry/桌面/H7RC_Template/app/app.cpp:274:6:void app::App::linkStep()	16	static
-/home/starry/桌面/H7RC_Template/app/app.cpp:279:6:void app::App::diagnosticsStep()	408	static
-/home/starry/桌面/H7RC_Template/app/app.cpp:327:6:app::App& app::instance()	4	static
+/home/starry/桌面/H7RC_Template/app/app.cpp:178:28:app::App::applyArmCommands(const app::ControlInputSnapshot&)::<lambda(app::MotorSlot, app::MotorCommandMode, auto:16&)> [with auto:16 = app::DjiMotor]	32	static
+/home/starry/桌面/H7RC_Template/app/app.cpp:178:28:app::App::applyArmCommands(const app::ControlInputSnapshot&)::<lambda(app::MotorSlot, app::MotorCommandMode, auto:16&)> [with auto:16 = app::MitMotor<device::RsMotor>]	32	static
+/home/starry/桌面/H7RC_Template/app/app.cpp:178:28:app::App::applyArmCommands(const app::ControlInputSnapshot&)::<lambda(app::MotorSlot, app::MotorCommandMode, auto:16&)> [with auto:16 = app::MitMotor<device::DmMotor>]	32	static
+/home/starry/桌面/H7RC_Template/app/app.cpp:177:6:void app::App::applyArmCommands(const app::ControlInputSnapshot&)	24	static
+/home/starry/桌面/H7RC_Template/app/app.cpp:197:23:app::App::publishMotorTelemetry()::<lambda(app::MotorSlot, const auto:17&)> [with auto:17 = app::DjiMotor]	40	static
+/home/starry/桌面/H7RC_Template/app/app.cpp:197:23:app::App::publishMotorTelemetry()::<lambda(app::MotorSlot, const auto:17&)> [with auto:17 = app::MitMotor<device::RsMotor>]	40	static
+/home/starry/桌面/H7RC_Template/app/app.cpp:197:23:app::App::publishMotorTelemetry()::<lambda(app::MotorSlot, const auto:17&)> [with auto:17 = app::MitMotor<device::DmMotor>]	40	static
+/home/starry/桌面/H7RC_Template/app/app.cpp:195:6:void app::App::publishMotorTelemetry()	240	static
+/home/starry/桌面/H7RC_Template/app/app.cpp:212:6:void app::App::sensorStep(uint32_t)	96	static
+/home/starry/桌面/H7RC_Template/app/app.cpp:247:6:void app::App::drainLaserUart(uint32_t)	176	static
+/home/starry/桌面/H7RC_Template/app/app.cpp:276:6:void app::App::linkStep()	16	static
+/home/starry/桌面/H7RC_Template/app/app.cpp:284:6:void app::App::diagnosticsStep()	424	static
+/home/starry/桌面/H7RC_Template/app/app.cpp:342:6:app::App& app::instance()	4	static
 /usr/include/newlib/c++/13.2.1/bits/stl_algo.h:3667:5:constexpr const _Tp& std::clamp(const _Tp&, const _Tp&, const _Tp&) [with _Tp = double]	24	static
 /usr/include/newlib/c++/13.2.1/array:200:7:constexpr std::array<_Tp, _Nm>::value_type& std::array<_Tp, _Nm>::operator[](size_type) [with _Tp = unsigned char; unsigned int _Nm = 8]	16	static
 /usr/include/newlib/c++/13.2.1/bit:81:5:constexpr _To std::bit_cast(const _From&) requires  sizeof (_To) == sizeof (_From) && __is_trivially_copyable(_To) && __is_trivially_copyable(_From) [with _To = short int; _From = short unsigned int]	16	static
@@ -200,5 +200,5 @@
 /home/starry/桌面/H7RC_Template/HAL/rccs_slave/../../app/motor_adapter.hpp:76:10:bool app::MotorBase<Driver>::readFreshFeedback(bsp::Sample<app::MotorState>&, uint32_t) const [with Driver = device::DmMotor]	24	static
 /usr/include/newlib/c++/13.2.1/bits/stl_algobase.h:976:5:constexpr void std::__fill_a(_FIte, _FIte, const _Tp&) [with _FIte = unsigned char*; _Tp = unsigned char]	24	static
 /usr/include/newlib/c++/13.2.1/bits/stl_algobase.h:939:5:constexpr typename __gnu_cxx::__enable_if<std::__is_byte<_Tp>::__value, void>::__type std::__fill_a1(_Tp*, _Tp*, const _Tp&) [with _Tp = unsigned char]	32	static
-/home/starry/桌面/H7RC_Template/app/app.cpp:331:1:void __static_initialization_and_destruction_0()	8	static
-/home/starry/桌面/H7RC_Template/app/app.cpp:331:1:cpp)	8	static
+/home/starry/桌面/H7RC_Template/app/app.cpp:346:1:void __static_initialization_and_destruction_0()	8	static
+/home/starry/桌面/H7RC_Template/app/app.cpp:346:1:cpp)	8	static

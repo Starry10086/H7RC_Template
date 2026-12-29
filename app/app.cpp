@@ -1,5 +1,6 @@
 #include "app/app.hpp"
 #include "app/rtos_entry.h"
+#include "app/microros_port.hpp"
 #include "bsp/log.hpp"
 #include "bsp/timebase.hpp"
 
@@ -68,7 +69,8 @@ App::App() noexcept
     , joint2_{board_.can2, device::RsMotor::Config{device::RsMotor::Type::RS01, config::kJoint2Rs01Id}}
     , joint3_{board_.can2, device::DmMotor::Config{device::DmMotor::Type::DM_J4310_2EC, config::kJoint3DmCmdId}}
     , chassis_{config::kChassis, config::kWheelPid}
-    , usb_cli_{board_.usb_cdc, data_hub_, &onCliArmPowerRequest, this} {}
+    , usb_cli_{board_.usb_cdc, data_hub_, &onCliArmPowerRequest, this}
+    , microros_node_{board_.usb_cdc, data_hub_} {}
 
 bool App::init() noexcept {
     if (initialized_) {
@@ -272,8 +274,11 @@ void App::drainLaserUart(uint32_t now_ms) noexcept {
 }
 
 void App::linkStep() noexcept {
-    // 当前运行轻量 USB 串口调车终端；后续学习完 micro-ROS 后直接替换为 micro-ROS Node/Executor 即可
-    usb_cli_.step();
+    #if defined(APP_ENABLE_MICROROS)
+        microros_node_.step();
+    #else
+        usb_cli_.step();
+    #endif
 }
 
 void App::diagnosticsStep() noexcept {
@@ -322,6 +327,16 @@ void App::diagnosticsStep() noexcept {
              static_cast<unsigned long>(can2_stats.received_frames),
              static_cast<unsigned long>(can2_stats.transmitted_frames),
              static_cast<unsigned long>(can2_stats.hal_errors + can2_stats.dropped_frames));
+
+    #if defined(APP_ENABLE_MICROROS)
+        const auto uros_mem = microros_port::allocatorStats();
+        LOG_INFO("UROS conn=%u heap(cur/peak/fail)=%lu/%lu/%lu free=%lu",
+                microros_node_.connected() ? 1U : 0U,
+                static_cast<unsigned long>(uros_mem.current_bytes),
+                static_cast<unsigned long>(uros_mem.peak_bytes),
+                static_cast<unsigned long>(uros_mem.failed_count),
+                static_cast<unsigned long>(xPortGetFreeHeapSize()));
+    #endif
 }
 
 App& instance() noexcept {

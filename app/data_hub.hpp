@@ -80,14 +80,14 @@ struct MotorTelemetrySnapshot {
     std::array<bool, kMotorCount> valid{};
 };
 
-// 跨任务数据中心（全部使用极短临界区整包快照，零 FreeRTOS 队列开销）
+// 跨任务数据中心（使用临界区整包快照）
 class DataHub final {
 public:
     DataHub() = default;
     DataHub(const DataHub&) = delete;
     DataHub& operator=(const DataHub&) = delete;
 
-    // ================== 下行控制命令（供未来 micro-ROS 订阅回调写入） ==================
+    // ================== 下行控制命令（ micro-ROS 订阅回调写入） ==================
     void publishChassisCmd(const ChassisVelCmd& cmd, uint32_t timestamp_ms) noexcept {
         taskENTER_CRITICAL();
         inputs_.chassis = bsp::Sample<ChassisVelCmd>{
@@ -122,8 +122,8 @@ public:
         taskEXIT_CRITICAL();
     }
 
-    // ================== 上行遥测状态（供诊断与未来 micro-ROS 定时发布读取） ==================
-    // 一次临界区原子发布全部 7 颗电机遥测，时间天然对齐
+    // ================== 上行遥测状态（ micro-ROS 定时发布读取） ==================
+    // 一次临界区原子发布全部电机遥测
     void publishMotorTelemetry(const MotorTelemetrySnapshot& snapshot) noexcept {
         motor_telemetry_.publish(snapshot);
     }

@@ -14,6 +14,9 @@
 # EXTERNAL cache entries
 ########################
 
+//Enable micro-ROS on USB CDC instead of UsbCli
+APP_ENABLE_MICROROS:BOOL=ON
+
 //Path to a program.
 CMAKE_ADDR2LINE:FILEPATH=/usr/bin/arm-none-eabi-addr2line
 

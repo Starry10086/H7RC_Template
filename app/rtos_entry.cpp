@@ -12,6 +12,10 @@
 #include <atomic>
 #include <cstdint>
 
+extern "C" {
+alignas(8) __attribute__((section(".freertos_heap"))) uint8_t ucHeap[configTOTAL_HEAP_SIZE];
+}
+
 namespace {
 
 std::atomic<TaskHandle_t> g_control_task{nullptr};

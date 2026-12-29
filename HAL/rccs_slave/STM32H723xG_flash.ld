@@ -204,6 +204,14 @@ SECTIONS
     __rtt_end__ = .;
   } >RAM_D1
 
+  .freertos_heap (NOLOAD) :
+  {
+    . = ALIGN(8);
+    *(.freertos_heap)
+    *(.freertos_heap*)
+    . = ALIGN(8);
+  } >RAM_D1
+
   .dma_buffer (NOLOAD) :
   {
     . = ALIGN(32);

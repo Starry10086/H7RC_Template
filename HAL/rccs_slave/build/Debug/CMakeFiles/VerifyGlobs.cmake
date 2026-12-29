@@ -39,6 +39,8 @@ set(OLD_GLOB
   "/home/starry/桌面/H7RC_Template/HAL/rccs_slave/../../app/app.cpp"
   "/home/starry/桌面/H7RC_Template/HAL/rccs_slave/../../app/board.cpp"
   "/home/starry/桌面/H7RC_Template/HAL/rccs_slave/../../app/chassis.cpp"
+  "/home/starry/桌面/H7RC_Template/HAL/rccs_slave/../../app/microros_node.cpp"
+  "/home/starry/桌面/H7RC_Template/HAL/rccs_slave/../../app/microros_port.cpp"
   "/home/starry/桌面/H7RC_Template/HAL/rccs_slave/../../app/rtos_entry.cpp"
   "/home/starry/桌面/H7RC_Template/HAL/rccs_slave/../../app/usb_cli.cpp"
   )

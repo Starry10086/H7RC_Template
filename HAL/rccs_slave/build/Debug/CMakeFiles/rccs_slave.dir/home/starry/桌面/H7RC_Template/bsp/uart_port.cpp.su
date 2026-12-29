@@ -11,14 +11,14 @@
 /home/starry/桌面/H7RC_Template/bsp/uart_port.cpp:74:6:void bsp::UartPort::recoverRxIfNeeded()	16	static
 /home/starry/桌面/H7RC_Template/bsp/uart_port.cpp:83:13:std::size_t bsp::UartPort::available() const	16	static
 /home/starry/桌面/H7RC_Template/bsp/uart_port.cpp:87:6:bool bsp::UartPort::consumeDiscontinuity()	16	static
-/home/starry/桌面/H7RC_Template/bsp/uart_port.cpp:91:13:std::size_t bsp::UartPort::read(uint8_t*, std::size_t, uint32_t)	32	static
-/home/starry/桌面/H7RC_Template/bsp/uart_port.cpp:109:6:bool bsp::UartPort::write(const uint8_t*, uint16_t, uint32_t)	56	static
-/home/starry/桌面/H7RC_Template/bsp/uart_port.cpp:143:6:void bsp::UartPort::onRxEventInterrupt(uint16_t)	48	static
-/home/starry/桌面/H7RC_Template/bsp/uart_port.cpp:186:6:void bsp::UartPort::pushRxRangeFromIsr(uint16_t, uint16_t)	64	static
-/home/starry/桌面/H7RC_Template/bsp/uart_port.cpp:200:6:void bsp::UartPort::notifyTxFromIsr(bool)	24	static
-/home/starry/桌面/H7RC_Template/bsp/uart_port.cpp:209:6:void bsp::UartPort::onTxCompleteInterrupt()	16	static
-/home/starry/桌面/H7RC_Template/bsp/uart_port.cpp:213:6:void bsp::UartPort::onTxAbortCompleteInterrupt()	16	static
-/home/starry/桌面/H7RC_Template/bsp/uart_port.cpp:217:6:void bsp::UartPort::onErrorInterrupt(uint32_t)	80	static
-/home/starry/桌面/H7RC_Template/bsp/uart_port.cpp:246:15:bsp::UartPortStats bsp::UartPort::stats() const	104	static
+/home/starry/桌面/H7RC_Template/bsp/uart_port.cpp:91:13:std::size_t bsp::UartPort::read(uint8_t*, std::size_t, uint32_t)	48	static
+/home/starry/桌面/H7RC_Template/bsp/uart_port.cpp:122:6:bool bsp::UartPort::write(const uint8_t*, uint16_t, uint32_t)	56	static
+/home/starry/桌面/H7RC_Template/bsp/uart_port.cpp:156:6:void bsp::UartPort::onRxEventInterrupt(uint16_t)	48	static
+/home/starry/桌面/H7RC_Template/bsp/uart_port.cpp:199:6:void bsp::UartPort::pushRxRangeFromIsr(uint16_t, uint16_t)	64	static
+/home/starry/桌面/H7RC_Template/bsp/uart_port.cpp:213:6:void bsp::UartPort::notifyTxFromIsr(bool)	24	static
+/home/starry/桌面/H7RC_Template/bsp/uart_port.cpp:222:6:void bsp::UartPort::onTxCompleteInterrupt()	16	static
+/home/starry/桌面/H7RC_Template/bsp/uart_port.cpp:226:6:void bsp::UartPort::onTxAbortCompleteInterrupt()	16	static
+/home/starry/桌面/H7RC_Template/bsp/uart_port.cpp:230:6:void bsp::UartPort::onErrorInterrupt(uint32_t)	80	static
+/home/starry/桌面/H7RC_Template/bsp/uart_port.cpp:259:15:bsp::UartPortStats bsp::UartPort::stats() const	104	static
 /usr/include/newlib/c++/13.2.1/bits/atomic_base.h:362:17:constexpr std::__atomic_base<_IntTp>::__atomic_base(__int_type) [with _ITp = bool]	16	static
 /usr/include/newlib/c++/13.2.1/bits/atomic_base.h:362:17:constexpr std::__atomic_base<_IntTp>::__atomic_base(__int_type) [with _ITp = long unsigned int]	16	static
