@@ -7,6 +7,7 @@
 #include "app/robot_config.hpp"
 #include "app/usb_cli.hpp"
 #include "app/microros_node.hpp"
+#include "laser_channel.hpp"
 
 #include "devices/imu/bmi088.hpp"
 #include "devices/laser/mtl1.hpp"
@@ -31,9 +32,10 @@ public:
     // 调度器启动后在 SensorTask 中调用：使用信号量与 vTaskDelay 初始化 SPI 传感器
     void initSensors() noexcept;
 
-    // 4 个 RTOS 任务的业务步进函数
+    // RTOS 任务的业务步进函数
     void controlTick() noexcept;
     void sensorStep(uint32_t now_ms) noexcept;
+    void laserStep(uint32_t now_ms) noexcept;
     void linkStep() noexcept;
     void diagnosticsStep() noexcept;
 
@@ -45,15 +47,15 @@ private:
     void handleArmPowerRequest() noexcept;
     void applyArmCommands(const ControlInputSnapshot& input) noexcept;
     void publishMotorTelemetry() noexcept;
-    void drainLaserUart(uint32_t now_ms) noexcept;
 
     Board& board_;
     DataHub data_hub_{};
 
-    // 传感器
     device::Bmi088 bmi088_;
-    device::MTL1 mtl1_{};
     uint32_t last_bmi_retry_ms_{0U};
+
+    LaserChannel<device::MTL1> laser_front_;
+    LaserChannel<device::Stp23> laser_back_;
 
     // 底盘与机械臂电机（同级继承 MotorBase，MIT 电机收发一体）
     ChassisController::Wheels chassis_wheels_;

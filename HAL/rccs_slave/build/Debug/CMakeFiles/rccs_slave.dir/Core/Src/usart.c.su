@@ -1,3 +1,4 @@
-/home/starry/桌面/H7RC_Template/HAL/rccs_slave/Core/Src/usart.c:32:6:MX_USART10_UART_Init	8	static
-/home/starry/桌面/H7RC_Template/HAL/rccs_slave/Core/Src/usart.c:76:6:HAL_UART_MspInit	232	static
-/home/starry/桌面/H7RC_Template/HAL/rccs_slave/Core/Src/usart.c:146:6:HAL_UART_MspDeInit	16	static
+/home/starry/桌面/H7RC_Template/HAL/rccs_slave/Core/Src/usart.c:33:6:MX_UART7_Init	8	static
+/home/starry/桌面/H7RC_Template/HAL/rccs_slave/Core/Src/usart.c:78:6:MX_USART10_UART_Init	8	static
+/home/starry/桌面/H7RC_Template/HAL/rccs_slave/Core/Src/usart.c:122:6:HAL_UART_MspInit	240	static
+/home/starry/桌面/H7RC_Template/HAL/rccs_slave/Core/Src/usart.c:248:6:HAL_UART_MspDeInit	16	static

@@ -60,6 +60,18 @@ const osThreadAttr_t sensorTask_attributes = {
   .priority = (osPriority_t) osPriorityHigh,
 };
 
+osThreadId_t laserTaskHandle;
+uint32_t laserTaskBuffer[ 512 ];
+osStaticThreadDef_t laserTaskControlBlock;
+const osThreadAttr_t laserTask_attributes = {
+  .name = "laserTask",
+  .cb_mem = &laserTaskControlBlock,
+  .cb_size = sizeof(laserTaskControlBlock),
+  .stack_mem = &laserTaskBuffer[0],
+  .stack_size = sizeof(laserTaskBuffer),
+  .priority = (osPriority_t) osPriorityHigh,
+};
+
 osThreadId_t linkTaskHandle;
 uint32_t linkTaskBuffer[ 3072 ];
 osStaticThreadDef_t linkTaskControlBlock;
@@ -100,6 +112,7 @@ const osThreadAttr_t controlTask_attributes = {
 /* Private function prototypes -----------------------------------------------*/
 /* USER CODE BEGIN FunctionPrototypes */
 void StartSensorTask(void *argument);
+void StartLaserTask(void *argument);
 void StartLinkTask(void *argument);
 void StartDiagnosticTask(void *argument);
 /* USER CODE END FunctionPrototypes */
@@ -193,6 +206,7 @@ void MX_FREERTOS_Init(void) {
   /* USER CODE BEGIN RTOS_THREADS */
   /* add threads, ... */
   sensorTaskHandle = osThreadNew(StartSensorTask, NULL, &sensorTask_attributes);
+  laserTaskHandle = osThreadNew(StartLaserTask, NULL, &laserTask_attributes);
   linkTaskHandle = osThreadNew(StartLinkTask, NULL, &linkTask_attributes);
   diagnosticTaskHandle = osThreadNew(StartDiagnosticTask, NULL, &diagnosticTask_attributes);
   /* USER CODE END RTOS_THREADS */
@@ -234,6 +248,10 @@ void StartLinkTask(void *argument)
 void StartDiagnosticTask(void *argument)
 {
     AppRtos_DiagnosticTask();
+}
+void StartLaserTask(void *argument)
+{
+    AppRtos_LaserTask();
 }
 /* USER CODE END Application */
 

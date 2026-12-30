@@ -50,7 +50,7 @@ typedef struct uxrFramingIO
     uint16_t msg_pos;
     uint16_t msg_crc;
     uint16_t cmp_crc;
-    uint8_t wb[42];
+    uint8_t wb[192];
     uint8_t wb_pos;
 
 } uxrFramingIO;

@@ -20,6 +20,7 @@ namespace {
 
 std::atomic<TaskHandle_t> g_control_task{nullptr};
 std::atomic<TaskHandle_t> g_sensor_task{nullptr};
+std::atomic<TaskHandle_t> g_laser_task{nullptr};
 std::atomic<TaskHandle_t> g_link_task{nullptr};
 std::atomic<uint32_t> g_control_missed_ticks{0U};
 
@@ -80,13 +81,23 @@ extern "C" void AppRtos_ControlTask(void) {
 extern "C" void AppRtos_SensorTask(void) {
     g_sensor_task.store(xTaskGetCurrentTaskHandle(), std::memory_order_release);
 
-    // 调度器启动后执行传感器上电初始化（内部使用 FreeRTOS 信号量等 SPI DMA 与 vTaskDelay）
+    // 调度器启动后执行传感器上电初始化
     app::instance().initSensors();
 
     TickType_t last_wake = xTaskGetTickCount();
     for (;;) {
         app::instance().sensorStep(bsp::nowMs());
-        vTaskDelayUntil(&last_wake, pdMS_TO_TICKS(5U)); // 严格 200 Hz 绝对周期
+        vTaskDelayUntil(&last_wake, pdMS_TO_TICKS(5U));
+    }
+}
+
+extern "C" void AppRtos_LaserTask(void) {
+    g_laser_task.store(xTaskGetCurrentTaskHandle(), std::memory_order_release);
+
+    TickType_t last_wake = xTaskGetTickCount();
+    for (;;) {
+        app::instance().laserStep(bsp::nowMs());
+        vTaskDelayUntil(&last_wake, pdMS_TO_TICKS(1U));
     }
 }
 
@@ -127,6 +138,11 @@ extern "C" uint32_t AppRtos_ControlStackHighWaterMark(void) {
 
 extern "C" uint32_t AppRtos_SensorStackHighWaterMark(void) {
     const TaskHandle_t task = g_sensor_task.load(std::memory_order_acquire);
+    return (task != nullptr) ? static_cast<uint32_t>(uxTaskGetStackHighWaterMark(task)) : 0U;
+}
+
+extern "C" uint32_t AppRtos_LaserStackHighWaterMark(void) {
+    const TaskHandle_t task = g_laser_task.load(std::memory_order_acquire);
     return (task != nullptr) ? static_cast<uint32_t>(uxTaskGetStackHighWaterMark(task)) : 0U;
 }
 

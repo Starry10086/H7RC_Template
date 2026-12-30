@@ -49,8 +49,6 @@ void onCliArmPowerRequest(void* ctx, ArmPowerAction action) noexcept {
     static_cast<App*>(ctx)->requestArmPower(action);
 }
 
-App g_app{};
-
 } // namespace
 
 App::App() noexcept
@@ -59,6 +57,8 @@ App::App() noexcept
               board_.bmi088_dma.tx.data(),
               board_.bmi088_dma.rx.data(),
               kBmi088Config)
+    , laser_front_{LaserIndex::front, board_.uart10}
+    , laser_back_{LaserIndex::back, board_.uart7}
     , chassis_wheels_{
           DjiMotor{device::DjiMotor::Config{device::DjiMotor::Type::M3508}},
           DjiMotor{device::DjiMotor::Config{device::DjiMotor::Type::M3508}},
@@ -70,7 +70,7 @@ App::App() noexcept
     , joint3_{board_.can2, device::DmMotor::Config{device::DmMotor::Type::DM_J4310_2EC, config::kJoint3DmCmdId}}
     , chassis_{config::kChassis, config::kWheelPid}
     , usb_cli_{board_.usb_cdc, data_hub_, &onCliArmPowerRequest, this}
-    , microros_node_{board_.usb_cdc, data_hub_} {}
+    , microros_node_{board_.usb_cdc, data_hub_, &onCliArmPowerRequest, this} {}
 
 bool App::init() noexcept {
     if (initialized_) {
@@ -103,8 +103,8 @@ bool App::init() noexcept {
     }
 
     // MIT 电机发零帧并请求按协议顺序使能（GM6020 无需单独使能帧）
-    joint2_.arm();
-    joint3_.arm();
+    // joint2_.arm();
+    // joint3_.arm();
 
     initialized_ = true;
     LOG_INFO("App initialized; FDCAN1..3 active, motor enable pending");
@@ -141,25 +141,60 @@ void App::handleArmPowerRequest() noexcept {
     }
 }
 
+void App::applyArmCommands(const ControlInputSnapshot& input) noexcept {
+    const auto apply_cmd = [&](MotorIndex index, MotorCommandMode expected_mode, auto& motor) {
+        motor.clearCommand();
+        const std::size_t idx = toIndex(index);
+        if (!input.motors_valid[idx]) {
+            return;
+        }
+        const auto& sample = input.motors[idx];
+        if (sample.value.mode == expected_mode) {
+            motor.setCommand(sample.value, sample.timestamp_ms);
+        }
+    };
+
+    apply_cmd(MotorIndex::joint1, MotorCommandMode::Torque, joint1_);
+    apply_cmd(MotorIndex::joint2, MotorCommandMode::Mit, joint2_);
+    apply_cmd(MotorIndex::joint3, MotorCommandMode::Mit, joint3_);
+}
+
+void App::publishMotorTelemetry() noexcept {
+    MotorTelemetrySnapshot snap{};
+    const auto fill = [&](MotorIndex index, const auto& motor) {
+        const std::size_t idx = toIndex(index);
+        snap.valid[idx] = motor.readStateSample(snap.motors[idx]);
+    };
+
+    for (std::size_t i = 0U; i < chassis_wheels_.size(); ++i) {
+        fill(static_cast<MotorIndex>(i), chassis_wheels_[i]);
+    }
+    fill(MotorIndex::joint1, joint1_);
+    fill(MotorIndex::joint2, joint2_);
+    fill(MotorIndex::joint3, joint3_);
+
+    data_hub_.publishMotorTelemetry(snap);
+}
+
 void App::controlTick() noexcept {
-    // 0. 在 ControlTask 上下文中安全处理上层使能/失能请求
+    // 在 ControlTask 上下文中安全处理上层使能/失能请求
     handleArmPowerRequest();
 
-    // 1. 批量拉取并按内置回调表分发 CAN 接收帧
+    // 批量拉取并按内置回调表分发 CAN 接收帧
     board_.can1.pollRx();
     board_.can2.pollRx();
     board_.can3.pollRx();
 
-    // 2. 原子读取最新控制指令快照
+    // 原子读取最新控制指令快照
     ControlInputSnapshot inputs{};
     data_hub_.snapshotInputs(inputs);
 
-    // 3. 执行底盘运动学/PID 与机械臂命令更新
+    // 执行底盘运动学/PID 与机械臂命令更新
     const uint32_t now_ms = bsp::nowMs();
     chassis_.process(now_ms, inputs, chassis_wheels_);
     applyArmCommands(inputs);
 
-    // 4. 发送各电机 CAN 控制帧
+    // 发送各电机 CAN 控制帧
     bool all_tx_ok = sendDjiGroup(board_.can1, config::kChassisDjiTxGroup, chassis_wheels_, now_ms);
     std::array<const DjiMotor*, 4U> joint1_group{};
     joint1_group[config::kJoint1Gm6020Slot] = &joint1_;
@@ -170,43 +205,8 @@ void App::controlTick() noexcept {
         motor_tx_failed_ticks_.fetch_add(1U, std::memory_order_relaxed);
     }
 
-    // 5. 单次临界区整包发布 7 颗电机遥测快照
+    // 单次临界区整包发布所有电机遥测快照
     publishMotorTelemetry();
-}
-
-void App::applyArmCommands(const ControlInputSnapshot& input) noexcept {
-    const auto apply_cmd = [&](MotorSlot slot, MotorCommandMode expected_mode, auto& motor) {
-        motor.clearCommand();
-        const std::size_t idx = toIndex(slot);
-        if (!input.motors_valid[idx]) {
-            return;
-        }
-        const auto& sample = input.motors[idx];
-        if (sample.value.mode == expected_mode) {
-            motor.setCommand(sample.value, sample.timestamp_ms);
-        }
-    };
-
-    apply_cmd(MotorSlot::joint1, MotorCommandMode::Torque, joint1_);
-    apply_cmd(MotorSlot::joint2, MotorCommandMode::Mit, joint2_);
-    apply_cmd(MotorSlot::joint3, MotorCommandMode::Mit, joint3_);
-}
-
-void App::publishMotorTelemetry() noexcept {
-    MotorTelemetrySnapshot snap{};
-    const auto fill = [&](MotorSlot slot, const auto& motor) {
-        const std::size_t idx = toIndex(slot);
-        snap.valid[idx] = motor.readStateSample(snap.motors[idx]);
-    };
-
-    for (std::size_t i = 0U; i < chassis_wheels_.size(); ++i) {
-        fill(static_cast<MotorSlot>(i), chassis_wheels_[i]);
-    }
-    fill(MotorSlot::joint1, joint1_);
-    fill(MotorSlot::joint2, joint2_);
-    fill(MotorSlot::joint3, joint3_);
-
-    data_hub_.publishMotorTelemetry(snap);
 }
 
 void App::sensorStep(uint32_t now_ms) noexcept {
@@ -240,37 +240,37 @@ void App::sensorStep(uint32_t now_ms) noexcept {
                  static_cast<unsigned>(bmi088_.consecutiveErrors()),
                  static_cast<unsigned long>(bmi088_.totalErrors()));
     }
-
-    drainLaserUart(now_ms);
 }
 
-void App::drainLaserUart(uint32_t now_ms) noexcept {
-    if (board_.uart10.consumeDiscontinuity()) {
-        mtl1_.resetParser();
-    }
-
-    std::array<uint8_t, 128U> buf{};
-    std::size_t budget = config::kLaserRxBudgetBytes;
-    const uint32_t prev_seq = mtl1_.data().sequence;
-
-    while (budget > 0U) {
-        const std::size_t chunk = (budget < buf.size()) ? budget : buf.size();
-        const std::size_t n = board_.uart10.read(buf.data(), chunk, 0U);
-        if (n == 0U) {
-            break;
+void App::laserStep(uint32_t now_ms) noexcept {
+    bool any_updated = false;
+    const auto poll_one = [&](auto& ch) {
+        if (ch.poll(now_ms)) {
+            any_updated = true;
         }
-        mtl1_.feed(buf.data(), n, now_ms);
-        budget -= n;
+    };
+
+    poll_one(laser_front_);
+    poll_one(laser_back_);
+
+    if (!any_updated) {
+        return;
     }
 
-    const auto& d = mtl1_.data();
-    if (d.valid && d.sequence != prev_seq) {
-        data_hub_.publishLaserState(bsp::Sample<LaserState>{
-            .value = LaserState{.distance_mm = d.distance_mm},
-            .timestamp_ms = d.timestamp_ms,
-            .sequence = d.sequence,
-        });
-    }
+    LaserTelemetrySnapshot snap{};
+    const auto fill = [&](const auto& ch) {
+        const std::size_t idx = toIndex(ch.index());
+        ++snap.active_count;
+        snap.valid[idx] = ch.hasSample();
+        if (snap.valid[idx]) {
+            snap.lasers[idx] = ch.latest();
+        }
+    };
+
+    fill(laser_front_);
+    fill(laser_back_);
+
+    data_hub_.publishLaserTelemetry(snap);
 }
 
 void App::linkStep() noexcept {
@@ -303,9 +303,6 @@ void App::diagnosticsStep() noexcept {
     const bool imu_online = data_hub_.readImuState(imu_snap) &&
                             bsp::sampleFresh(now_ms, imu_snap.timestamp_ms, config::kBmi088OfflineTimeoutMs);
 
-    bsp::Sample<LaserState> laser_snap{};
-    const bool laser_online = data_hub_.readLaserState(laser_snap) &&
-                              bsp::sampleFresh(now_ms, laser_snap.timestamp_ms, config::kLaserOfflineTimeoutMs);
 
     LOG_INFO("RTOS cpu=%lu.%lu%% missed=%lu tx_fail=%lu stack(c/s/l)=%lu/%lu/%lu",
              static_cast<unsigned long>(cpu_permille / 10U),
@@ -316,11 +313,9 @@ void App::diagnosticsStep() noexcept {
              static_cast<unsigned long>(AppRtos_SensorStackHighWaterMark()),
              static_cast<unsigned long>(AppRtos_LinkStackHighWaterMark()));
 
-    LOG_INFO("DEV motors=0x%02X imu=%u laser=%u(%lumm) | CAN1 rx=%lu tx=%lu err=%lu | CAN2 rx=%lu tx=%lu err=%lu",
+    LOG_INFO("DEV motors=0x%02X imu=%u | CAN1 rx=%lu tx=%lu err=%lu | CAN2 rx=%lu tx=%lu err=%lu",
              static_cast<unsigned>(motors_online_mask),
              imu_online ? 1U : 0U,
-             laser_online ? 1U : 0U,
-             static_cast<unsigned long>(laser_online ? laser_snap.value.distance_mm : 0U),
              static_cast<unsigned long>(can1_stats.received_frames),
              static_cast<unsigned long>(can1_stats.transmitted_frames),
              static_cast<unsigned long>(can1_stats.hal_errors + can1_stats.dropped_frames),
@@ -340,6 +335,7 @@ void App::diagnosticsStep() noexcept {
 }
 
 App& instance() noexcept {
+    static App g_app{};
     return g_app;
 }
 

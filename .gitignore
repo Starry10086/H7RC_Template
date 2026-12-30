@@ -25,22 +25,10 @@
 
 /build
 /.vscode
-/.xmake
 compile_commands.json
 .mxproject
 /.cache
 **/*.DS_Store
 
-# 宿主机原生测试（tests/ 是独立的 xmake 工程，构建产物不在根 /build 下）
-/tests/build
-/tests/.xmake
+/docs/
 
-# 上位机联调工具的可执行文件
-/tools/host_link_demo/host_link_demo
-# Keep the USB control console sources reviewable while ignoring its local build.
-!/tools/usb_link_test/
-/tools/usb_link_test/*
-!/tools/usb_link_test/Makefile
-!/tools/usb_link_test/README.md
-!/tools/usb_link_test/control_commands.hpp
-!/tools/usb_link_test/usb_link_test.cpp

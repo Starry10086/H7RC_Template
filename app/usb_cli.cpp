@@ -170,13 +170,13 @@ void UsbCli::executeLine(uint32_t now_ms) noexcept {
             return;
         }
         torque = std::clamp(torque, -kMaxGm6020TorqueNm, kMaxGm6020TorqueNm);
-        const std::size_t idx = toIndex(MotorSlot::joint1);
+        const std::size_t idx = toIndex(MotorIndex::joint1);
         motor_cmds_[idx] = MotorCommand{
             .mode = MotorCommandMode::Torque,
             .torque_nm = torque,
         };
         motor_held_[idx] = true;
-        (void)hub_.publishMotorCmd(MotorSlot::joint1, motor_cmds_[idx], now_ms);
+        (void)hub_.publishMotorCmd(MotorIndex::joint1, motor_cmds_[idx], now_ms);
         writeFmt("OK: j1(GM6020) torque=%.3f Nm\r\n", static_cast<double>(torque));
         return;
     }
@@ -195,8 +195,8 @@ void UsbCli::executeLine(uint32_t now_ms) noexcept {
             return;
         }
 
-        const MotorSlot slot = is_j2 ? MotorSlot::joint2 : MotorSlot::joint3;
-        const std::size_t idx = toIndex(slot);
+        const MotorIndex index = is_j2 ? MotorIndex::joint2 : MotorIndex::joint3;
+        const std::size_t idx = toIndex(index);
         motor_cmds_[idx] = MotorCommand{
             .mode = MotorCommandMode::Mit,
             .pos_rad = std::clamp(pos, -kMaxMitPosRad, kMaxMitPosRad),
@@ -206,7 +206,7 @@ void UsbCli::executeLine(uint32_t now_ms) noexcept {
             .kd = std::clamp(kd, 0.0f, kMaxMitKd),
         };
         motor_held_[idx] = true;
-        (void)hub_.publishMotorCmd(slot, motor_cmds_[idx], now_ms);
+        (void)hub_.publishMotorCmd(index, motor_cmds_[idx], now_ms);
         writeFmt("OK: %s(%s) pos=%.3f vel=%.3f kp=%.2f kd=%.2f tau=%.3f\r\n",
                  is_j2 ? "j2" : "j3",
                  is_j2 ? "RS01" : "DM4310",
@@ -251,7 +251,7 @@ void UsbCli::refreshHeldCommands(uint32_t now_ms) noexcept {
     }
     for (std::size_t i = 0U; i < kMotorCount; ++i) {
         if (motor_held_[i]) {
-            (void)hub_.publishMotorCmd(static_cast<MotorSlot>(i), motor_cmds_[i], now_ms);
+            (void)hub_.publishMotorCmd(static_cast<MotorIndex>(i), motor_cmds_[i], now_ms);
         }
     }
 }
@@ -266,12 +266,12 @@ void UsbCli::clearHeldCommands(uint32_t now_ms, bool send_zero_now) noexcept {
     for (std::size_t i = 0U; i < kMotorCount; ++i) {
         motor_held_[i] = false;
         const MotorCommandMode mode =
-            (i == toIndex(MotorSlot::joint2) || i == toIndex(MotorSlot::joint3))
+            (i == toIndex(MotorIndex::joint2) || i == toIndex(MotorIndex::joint3))
                 ? MotorCommandMode::Mit
                 : MotorCommandMode::Torque;
         motor_cmds_[i] = MotorCommand{.mode = mode};
         if (send_zero_now) {
-            (void)hub_.publishMotorCmd(static_cast<MotorSlot>(i), motor_cmds_[i], now_ms);
+            (void)hub_.publishMotorCmd(static_cast<MotorIndex>(i), motor_cmds_[i], now_ms);
         }
     }
 }
@@ -293,8 +293,8 @@ void UsbCli::printStatus(uint32_t now_ms) noexcept {
     MotorTelemetrySnapshot snap{};
     const bool has_motors = hub_.snapshotMotors(snap);
 
-    const auto print_joint = [&](const char* name, MotorSlot slot) {
-        const std::size_t idx = toIndex(slot);
+    const auto print_joint = [&](const char* name, MotorIndex index) {
+        const std::size_t idx = toIndex(index);
         if (!has_motors || !snap.valid[idx]) {
             writeFmt("  %s: NO_DATA\r\n", name);
             return;
@@ -311,9 +311,9 @@ void UsbCli::printStatus(uint32_t now_ms) noexcept {
                  static_cast<unsigned long>(s.value.fault_code));
     };
 
-    print_joint("j1(GM6020)", MotorSlot::joint1);
-    print_joint("j2(RS01)  ", MotorSlot::joint2);
-    print_joint("j3(DM4310)", MotorSlot::joint3);
+    print_joint("j1(GM6020)", MotorIndex::joint1);
+    print_joint("j2(RS01)  ", MotorIndex::joint2);
+    print_joint("j3(DM4310)", MotorIndex::joint3);
 
     bsp::Sample<ImuState> imu{};
     if (hub_.readImuState(imu) && bsp::sampleFresh(now_ms, imu.timestamp_ms, config::kBmi088OfflineTimeoutMs)) {
@@ -328,11 +328,24 @@ void UsbCli::printStatus(uint32_t now_ms) noexcept {
         writeText("  imu: OFF\r\n");
     }
 
-    bsp::Sample<LaserState> laser{};
-    if (hub_.readLaserState(laser) && bsp::sampleFresh(now_ms, laser.timestamp_ms, config::kLaserOfflineTimeoutMs)) {
-        writeFmt("  laser: ON  %lu mm\r\n", static_cast<unsigned long>(laser.value.distance_mm));
-    } else {
-        writeText("  laser: OFF\r\n");
+    LaserTelemetrySnapshot lasers{};
+    const bool has_lasers = hub_.snapshotLasers(lasers);
+    constexpr const char* kLaserNames[kLaserCount] = {"front", "back", "left", "right"};
+    for (std::size_t i = 0U; i < kLaserCount; ++i) {
+        if (!has_lasers || !lasers.valid[i]) {
+            continue;
+        }
+        const auto& s = lasers.lasers[i];
+        const bool online = bsp::sampleFresh(now_ms, s.timestamp_ms, config::kLaserOfflineTimeoutMs);
+        if (!online) {
+            writeFmt("  laser[%s]: OFF\r\n", kLaserNames[i]);
+        } else if (s.value.fault) {
+            writeFmt("  laser[%s]: FAULT\r\n", kLaserNames[i]);
+        } else {
+            writeFmt("  laser[%s]: ON  %lu mm\r\n",
+                     kLaserNames[i],
+                     static_cast<unsigned long>(s.value.distance_mm));
+        }
     }
 }
 

@@ -1,21 +1,60 @@
 /usr/include/newlib/c++/13.2.1/arm-none-eabi/thumb/v7e-m+dp/hard/bits/c++config.h:540:3:constexpr bool std::__is_constant_evaluated()	4	static
-/home/starry/桌面/H7RC_Template/HAL/rccs_slave/../../app/data_hub.hpp:91:10:void app::DataHub::publishChassisCmd(const app::ChassisVelCmd&, uint32_t)	48	static
+/home/starry/桌面/H7RC_Template/HAL/rccs_slave/../../bsp/latest_value.hpp:18:16:constexpr bool bsp::sampleFresh(uint32_t, uint32_t, uint32_t)	32	static
+/usr/include/newlib/c++/13.2.1/bits/stl_algobase.h:1014:3:constexpr unsigned int std::__size_to_integer(unsigned int)	16	static
+/home/starry/桌面/H7RC_Template/HAL/rccs_slave/../../app/data_hub.hpp:35:23:constexpr std::size_t app::toIndex(MotorIndex)	16	static
+/home/starry/桌面/H7RC_Template/HAL/rccs_slave/../../app/data_hub.hpp:111:10:void app::DataHub::publishChassisCmd(const app::ChassisVelCmd&, uint32_t)	48	static
+/home/starry/桌面/H7RC_Template/HAL/rccs_slave/../../app/data_hub.hpp:122:10:bool app::DataHub::publishMotorCmd(app::MotorIndex, const app::MotorCommand&, uint32_t)	80	static
+/home/starry/桌面/H7RC_Template/HAL/rccs_slave/../../app/data_hub.hpp:151:10:bool app::DataHub::snapshotMotors(app::MotorTelemetrySnapshot&) const	16	static
+/home/starry/桌面/H7RC_Template/HAL/rccs_slave/../../app/data_hub.hpp:172:10:bool app::DataHub::readImuState(bsp::Sample<app::ImuState>&) const	16	static
+/home/starry/桌面/H7RC_Template/HAL/rccs_slave/../../app/data_hub.hpp:180:10:bool app::DataHub::snapshotLasers(app::LaserTelemetrySnapshot&) const	16	static
 /usr/include/newlib/c++/13.2.1/bits/atomic_base.h:107:3:constexpr std::memory_order std::operator&(memory_order, __memory_order_modifier)	16	static
 /usr/include/newlib/c++/13.2.1/atomic:76:15:constexpr std::atomic<bool>::atomic(bool)	16	static
 /usr/include/newlib/c++/13.2.1/atomic:103:5:void std::atomic<bool>::store(bool, std::memory_order)	40	static
 /usr/include/newlib/c++/13.2.1/atomic:111:5:bool std::atomic<bool>::load(std::memory_order) const	32	static
 /usr/include/newlib/c++/13.2.1/cmath:1122:3:constexpr bool std::isfinite(float)	16	static
 /home/starry/桌面/H7RC_Template/HAL/rccs_slave/../../bsp/timebase.hpp:8:17:uint32_t bsp::nowMs()	8	static
-/home/starry/桌面/H7RC_Template/app/microros_node.cpp:36:1:app::MicroRosNode::MicroRosNode(bsp::UsbCdc&, app::DataHub&)	24	static
-/home/starry/桌面/H7RC_Template/app/microros_node.cpp:40:6:bool app::MicroRosNode::connected() const	16	static
-/home/starry/桌面/H7RC_Template/app/microros_node.cpp:44:6:void app::MicroRosNode::step()	64	static
-/home/starry/桌面/H7RC_Template/app/microros_node.cpp:124:6:bool app::MicroRosNode::createEntities()	200	static
-/home/starry/桌面/H7RC_Template/app/microros_node.cpp:200:6:void app::MicroRosNode::destroyEntities()	16	static
-/home/starry/桌面/H7RC_Template/app/microros_node.cpp:231:6:void app::MicroRosNode::onHeartbeatTimer()	16	static
+/home/starry/桌面/H7RC_Template/app/microros_node.cpp:41:13:bool app::{anonymous}::allFinite(float, float, float, float, float)	32	static
+/home/starry/桌面/H7RC_Template/app/microros_node.cpp:48:1:app::MicroRosNode::MicroRosNode(bsp::UsbCdc&, app::DataHub&, PowerCallback, void*)	32	static
+/home/starry/桌面/H7RC_Template/app/microros_node.cpp:57:6:bool app::MicroRosNode::connected() const	16	static
+/home/starry/桌面/H7RC_Template/app/microros_node.cpp:61:6:void app::MicroRosNode::step()	48	static
+/home/starry/桌面/H7RC_Template/app/microros_node.cpp:150:6:bool app::MicroRosNode::createEntities()	200	static
+/home/starry/桌面/H7RC_Template/app/microros_node.cpp:289:6:void app::MicroRosNode::destroyEntities()	16	static
+/home/starry/桌面/H7RC_Template/app/microros_node.cpp:328:6:void app::MicroRosNode::publishTelemetry(uint32_t)	16	static
+/home/starry/桌面/H7RC_Template/app/microros_node.cpp:334:6:void app::MicroRosNode::publishMotorState(uint32_t)	232	static
+/home/starry/桌面/H7RC_Template/app/microros_node.cpp:366:6:void app::MicroRosNode::publishImuIfUpdated(uint32_t)	56	static
+/home/starry/桌面/H7RC_Template/app/microros_node.cpp:400:6:void app::MicroRosNode::publishLaserIfUpdated(uint32_t)	120	static
+/home/starry/桌面/H7RC_Template/app/microros_node.cpp:455:6:void app::MicroRosNode::zeroAllCommands(uint32_t)	104	static
 /usr/include/newlib/c++/13.2.1/bits/stl_algo.h:3667:5:constexpr const _Tp& std::clamp(const _Tp&, const _Tp&, const _Tp&) [with _Tp = float]	24	static
 /usr/include/newlib/c++/13.2.1/bits/stl_algobase.h:257:5:constexpr const _Tp& std::max(const _Tp&, const _Tp&) [with _Tp = float]	16	static
-/home/starry/桌面/H7RC_Template/app/microros_node.cpp:236:6:void app::MicroRosNode::onCmdVel(const geometry_msgs__msg__Twist&)	64	static
-/home/starry/桌面/H7RC_Template/app/microros_node.cpp:252:6:static void app::MicroRosNode::heartbeatTimerThunk(rcl_timer_t*, int64_t)	24	static
-/home/starry/桌面/H7RC_Template/app/microros_node.cpp:259:6:static void app::MicroRosNode::cmdVelThunk(const void*, void*)	24	static
+/home/starry/桌面/H7RC_Template/app/microros_node.cpp:462:6:void app::MicroRosNode::onCmdVel(const geometry_msgs__msg__Twist&)	64	static
+/home/starry/桌面/H7RC_Template/app/microros_node.cpp:481:33:app::MicroRosNode::onArmCmd(const h7_interfaces__msg__ArmCommand&)::<lambda(uint8_t, app::MotorIndex, float)>	56	static
+/home/starry/桌面/H7RC_Template/app/microros_node.cpp:492:30:app::MicroRosNode::onArmCmd(const h7_interfaces__msg__ArmCommand&)::<lambda(uint8_t, app::MotorIndex, float, float, float, float, float)>	88	static
+/home/starry/桌面/H7RC_Template/app/microros_node.cpp:478:6:void app::MicroRosNode::onArmCmd(const h7_interfaces__msg__ArmCommand&)	48	static
+/home/starry/桌面/H7RC_Template/app/microros_node.cpp:513:6:void app::MicroRosNode::onArmEnable(const std_srvs__srv__SetBool_Request&, std_srvs__srv__SetBool_Response&)	112	static
+/home/starry/桌面/H7RC_Template/app/microros_node.cpp:547:6:static void app::MicroRosNode::cmdVelThunk(const void*, void*)	24	static
+/home/starry/桌面/H7RC_Template/app/microros_node.cpp:555:6:static void app::MicroRosNode::armCmdThunk(const void*, void*)	24	static
+/home/starry/桌面/H7RC_Template/app/microros_node.cpp:563:6:static void app::MicroRosNode::armEnableThunk(const void*, void*, void*)	32	static
+/usr/include/newlib/c++/13.2.1/array:200:7:constexpr std::array<_Tp, _Nm>::value_type& std::array<_Tp, _Nm>::operator[](size_type) [with _Tp = bsp::Sample<app::MotorCommand>; unsigned int _Nm = 7]	16	static
+/usr/include/newlib/c++/13.2.1/array:200:7:constexpr std::array<_Tp, _Nm>::value_type& std::array<_Tp, _Nm>::operator[](size_type) [with _Tp = long unsigned int; unsigned int _Nm = 7]	16	static
+/usr/include/newlib/c++/13.2.1/array:200:7:constexpr std::array<_Tp, _Nm>::value_type& std::array<_Tp, _Nm>::operator[](size_type) [with _Tp = bool; unsigned int _Nm = 7]	16	static
+/home/starry/桌面/H7RC_Template/HAL/rccs_slave/../../bsp/latest_value.hpp:44:10:bool bsp::LatestValue<T>::read(T&) const [with T = app::MotorTelemetrySnapshot]	24	static
+/usr/include/newlib/c++/13.2.1/array:200:7:constexpr std::array<_Tp, _Nm>::value_type& std::array<_Tp, _Nm>::operator[](size_type) [with _Tp = bsp::Sample<app::MotorState>; unsigned int _Nm = 7]	16	static
+/home/starry/桌面/H7RC_Template/HAL/rccs_slave/../../bsp/latest_value.hpp:44:10:bool bsp::LatestValue<T>::read(T&) const [with T = bsp::Sample<app::ImuState>]	32	static
+/home/starry/桌面/H7RC_Template/HAL/rccs_slave/../../bsp/latest_value.hpp:44:10:bool bsp::LatestValue<T>::read(T&) const [with T = app::LaserTelemetrySnapshot]	24	static
 /usr/include/newlib/c++/13.2.1/bits/atomic_base.h:362:17:constexpr std::__atomic_base<_IntTp>::__atomic_base(__int_type) [with _ITp = bool]	16	static
+/usr/include/newlib/c++/13.2.1/array:115:7:constexpr void std::array<_Tp, _Nm>::fill(const value_type&) [with _Tp = bool; unsigned int _Nm = 4]	24	static
+/usr/include/newlib/c++/13.2.1/array:115:7:constexpr void std::array<_Tp, _Nm>::fill(const value_type&) [with _Tp = long unsigned int; unsigned int _Nm = 4]	24	static
+/usr/include/newlib/c++/13.2.1/array:200:7:constexpr std::array<_Tp, _Nm>::value_type& std::array<_Tp, _Nm>::operator[](size_type) [with _Tp = bool; unsigned int _Nm = 4]	16	static
+/usr/include/newlib/c++/13.2.1/array:200:7:constexpr std::array<_Tp, _Nm>::value_type& std::array<_Tp, _Nm>::operator[](size_type) [with _Tp = bsp::Sample<app::LaserState>; unsigned int _Nm = 4]	16	static
+/usr/include/newlib/c++/13.2.1/array:200:7:constexpr std::array<_Tp, _Nm>::value_type& std::array<_Tp, _Nm>::operator[](size_type) [with _Tp = long unsigned int; unsigned int _Nm = 4]	16	static
 /usr/include/newlib/c++/13.2.1/bits/stl_algobase.h:233:5:constexpr const _Tp& std::min(const _Tp&, const _Tp&) [with _Tp = float]	16	static
+/usr/include/newlib/c++/13.2.1/array:126:7:constexpr std::array<_Tp, _Nm>::value_type* std::array<_Tp, _Nm>::begin() [with _Tp = bool; unsigned int _Nm = 4]	24	static
+/usr/include/newlib/c++/13.2.1/bits/stl_algobase.h:1152:5:constexpr _OI std::fill_n(_OI, _Size, const _Tp&) [with _OI = bool*; _Size = unsigned int; _Tp = bool]	32	static
+/usr/include/newlib/c++/13.2.1/array:126:7:constexpr std::array<_Tp, _Nm>::value_type* std::array<_Tp, _Nm>::begin() [with _Tp = long unsigned int; unsigned int _Nm = 4]	24	static
+/usr/include/newlib/c++/13.2.1/bits/stl_algobase.h:1152:5:constexpr _OI std::fill_n(_OI, _Size, const _Tp&) [with _OI = long unsigned int*; _Size = unsigned int; _Tp = long unsigned int]	32	static
+/usr/include/newlib/c++/13.2.1/bits/stl_algobase.h:1117:5:constexpr _OutputIterator std::__fill_n_a(_OutputIterator, _Size, const _Tp&, random_access_iterator_tag) [with _OutputIterator = bool*; _Size = unsigned int; _Tp = bool]	24	static
+/usr/include/newlib/c++/13.2.1/bits/stl_algobase.h:1117:5:constexpr _OutputIterator std::__fill_n_a(_OutputIterator, _Size, const _Tp&, random_access_iterator_tag) [with _OutputIterator = long unsigned int*; _Size = unsigned int; _Tp = long unsigned int]	24	static
+/usr/include/newlib/c++/13.2.1/bits/stl_algobase.h:976:5:constexpr void std::__fill_a(_FIte, _FIte, const _Tp&) [with _FIte = bool*; _Tp = bool]	24	static
+/usr/include/newlib/c++/13.2.1/bits/stl_algobase.h:976:5:constexpr void std::__fill_a(_FIte, _FIte, const _Tp&) [with _FIte = long unsigned int*; _Tp = long unsigned int]	24	static
+/usr/include/newlib/c++/13.2.1/bits/stl_algobase.h:926:5:constexpr typename __gnu_cxx::__enable_if<std::__is_scalar<_Tp>::__value, void>::__type std::__fill_a1(_ForwardIterator, _ForwardIterator, const _Tp&) [with _ForwardIterator = bool*; _Tp = bool]	32	static
+/usr/include/newlib/c++/13.2.1/bits/stl_algobase.h:926:5:constexpr typename __gnu_cxx::__enable_if<std::__is_scalar<_Tp>::__value, void>::__type std::__fill_a1(_ForwardIterator, _ForwardIterator, const _Tp&) [with _ForwardIterator = long unsigned int*; _Tp = long unsigned int]	32	static

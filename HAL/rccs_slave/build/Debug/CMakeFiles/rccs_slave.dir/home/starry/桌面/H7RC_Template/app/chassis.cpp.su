@@ -1,5 +1,5 @@
 /usr/include/newlib/c++/13.2.1/arm-none-eabi/thumb/v7e-m+dp/hard/bits/c++config.h:540:3:constexpr bool std::__is_constant_evaluated()	4	static
-/home/starry/桌面/H7RC_Template/HAL/rccs_slave/../../bsp/latest_value.hpp:18:16:constexpr bool bsp::sampleFresh(uint32_t, uint32_t, uint32_t)	24	static
+/home/starry/桌面/H7RC_Template/HAL/rccs_slave/../../bsp/latest_value.hpp:18:16:constexpr bool bsp::sampleFresh(uint32_t, uint32_t, uint32_t)	32	static
 /usr/include/newlib/c++/13.2.1/bits/std_abs.h:71:3:constexpr double std::abs(double)	16	static
 /usr/include/newlib/c++/13.2.1/bits/std_abs.h:75:3:constexpr float std::abs(float)	16	static
 /usr/include/newlib/c++/13.2.1/cmath:1122:3:constexpr bool std::isfinite(float)	16	static

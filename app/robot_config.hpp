@@ -50,8 +50,10 @@ inline constexpr uint32_t kBmi088RetryPeriodMs = 500U;
 inline constexpr uint32_t kBmi088OfflineTimeoutMs = 100U;
 inline constexpr uint8_t kBmi088MaxConsecutiveErrors = 10U;
 
+// ======================== 激光测据配置 ========================
+inline constexpr std::size_t kActiveLaserCount = 2U;
 inline constexpr std::size_t kLaserRxBudgetBytes = 512U;
-inline constexpr uint32_t kLaserOfflineTimeoutMs = 100U;
+inline constexpr uint32_t kLaserOfflineTimeoutMs = 1000U;
 
 // ======================== CAN 电机地址映射 ========================
 inline constexpr uint32_t kChassisDjiBaseRxId = 0x201U;

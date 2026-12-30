@@ -7,6 +7,7 @@ namespace app {
 namespace {
 
 DMA_BUFFER Bmi088DmaBuffer g_bmi088_dma{};
+DMA_BUFFER bsp::UartDmaStorage g_uart7_dma{};
 DMA_BUFFER bsp::UartDmaStorage g_uart10_dma{};
 
 constexpr bsp::UartPortConfig kRxOnlyUart{
@@ -14,12 +15,11 @@ constexpr bsp::UartPortConfig kRxOnlyUart{
     .enable_tx = false,
 };
 
-Board g_board{};
-
 } // namespace
 
 Board::Board() noexcept
     : uart10(huart10, g_uart10_dma, kRxOnlyUart)
+    , uart7(huart7, g_uart7_dma, kRxOnlyUart)
     , bmi088_dma(g_bmi088_dma) {}
 
 bool Board::init() noexcept {
@@ -37,6 +37,10 @@ bool Board::init() noexcept {
         LOG_ERROR("I2C2 RTOS objects init failed");
         return false;
     }
+    if (!uart7.init()) {
+        LOG_ERROR("UART7 DMA RX init failed");
+        return false;
+    }
     if (!uart10.init()) {
         LOG_ERROR("UART10 DMA RX init failed");
         return false;
@@ -49,6 +53,7 @@ bool Board::init() noexcept {
 }
 
 Board& board() noexcept {
+    static Board g_board{};
     return g_board;
 }
 
@@ -138,6 +143,9 @@ void HAL_UARTEx_RxEventCallback(UART_HandleTypeDef* huart, uint16_t Size) {
     auto& b = app::board();
     if (huart == &b.uart10.handle()) {
         b.uart10.onRxEventInterrupt(Size);
+    } 
+    else if (huart == &b.uart7.handle()) {
+        b.uart7.onRxEventInterrupt(Size);
     }
 }
 
@@ -145,6 +153,9 @@ void HAL_UART_TxCpltCallback(UART_HandleTypeDef* huart) {
     auto& b = app::board();
     if (huart == &b.uart10.handle()) {
         b.uart10.onTxCompleteInterrupt();
+    }
+    else if (huart == &b.uart7.handle()) {
+        b.uart7.onTxCompleteInterrupt();
     }
 }
 
@@ -156,12 +167,18 @@ void HAL_UART_ErrorCallback(UART_HandleTypeDef* huart) {
     if (huart == &b.uart10.handle()) {
         b.uart10.onErrorInterrupt(HAL_UART_GetError(huart));
     }
+    else if (huart == &b.uart7.handle()) {
+        b.uart7.onErrorInterrupt(HAL_UART_GetError(huart));
+    }
 }
 
 void HAL_UART_AbortTransmitCpltCallback(UART_HandleTypeDef* huart) {
     auto& b = app::board();
     if (huart == &b.uart10.handle()) {
         b.uart10.onTxAbortCompleteInterrupt();
+    }
+    else if (huart == &b.uart7.handle()) {
+        b.uart7.onTxAbortCompleteInterrupt();
     }
 }
 

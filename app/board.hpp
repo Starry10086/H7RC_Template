@@ -35,6 +35,7 @@ struct Board {
 
     bsp::I2cBus i2c2{hi2c2};
     bsp::UartPort uart10;
+    bsp::UartPort uart7;
     bsp::UsbCdc usb_cdc{};
 
     Bmi088DmaBuffer& bmi088_dma;
